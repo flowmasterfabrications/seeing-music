@@ -37,7 +37,12 @@ nav{position:fixed;inset:auto 0 0 0;z-index:5;display:flex;gap:6px;padding:8px 1
 @keyframes rip{from{transform:scale(.6);opacity:.7}to{transform:scale(1.5);opacity:0}}@keyframes hit{40%{transform:scale(1.14)}}.ripple{animation:rip .65s ease-out both;pointer-events:none}#pads .hit{animation:hit .25s}
 #pbtn button{flex:1 1 40%;min-height:52px}
 </style>
-<section id="t-play"><div class="row" style="margin-bottom:8px"><button id="mjam">Jam</button><button id="mecho">Echo</button></div>
+<style>
+#qhead{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;align-items:center;margin-bottom:8px}#qhead b{font-size:22px;line-height:1.15}#qdots{grid-column:1/3;display:flex;gap:6px}#qdots i{flex:1;height:8px;border-radius:4px;background:var(--line);transition:background .3s}#qdots i.d{background:var(--ink)}
+#qmap button{display:flex;align-items:center;gap:14px;background:none;border:0;padding:5px 0;font-size:19px;text-align:start;width:calc(100% - 56px)}#qmap b{flex:none;width:64px;height:64px;border-radius:50%;display:grid;place-items:center;color:#1c1719;border:1.5px solid var(--ink);font-size:24px}#qmap .nx b{border-width:6px}
+</style>
+<section id="t-quest"><h1 style="margin-bottom:12px">Journey</h1><div id="qmap"></div></section>
+<section id="t-play" hidden><div id="qhead" hidden><button id="qback">Map</button><b id="qt"></b><div id="qdots" aria-hidden="true"></div></div><div class="row" id="ptabs" style="margin-bottom:8px"><button id="mjam">Jam</button><button id="mecho">Echo</button></div>
 <svg id="pads" viewBox="0 0 340 340" role="group" aria-label="Note pads"></svg><p id="pmsg" aria-live="polite"></p><div class="row" id="pbtn" style="margin-top:10px"></div></section>
 <section id="t-learn" hidden><h1 id="title"></h1><p class="soft" id="sub"></p>
 <svg id="stage" viewBox="0 0 360 300" role="group" aria-label="Notes. Tap one to hear it."></svg>
@@ -60,11 +65,11 @@ li button[aria-pressed=true]{padding-inline:12px}
 </style>
 <h2>Your path</h2><ol id="list"></ol>
 <p class="soft" style="margin-top:14px;font-size:15px">The colors are a chosen map: notes a fifth apart get neighboring hues. No note has a true color.</p></section>
-<section id="t-ear" hidden><h1 id="earh" style="margin-bottom:14px">Train your ear</h1><div class="drill" id="ear"></div>
+<section id="t-ear" hidden><h1 id="earh" style="margin-bottom:14px">Ear and voice</h1><div class="drill" id="ear"></div>
 </section>
 <section id="t-quiz" hidden><h1 style="margin-bottom:14px">Quick questions</h1><div class="drill" id="quiz"></div>
 </section>
-<nav aria-label="Sections"><button id="n-play">Play</button><button id="n-learn">Learn</button><button id="n-ear">Ear</button><button id="n-quiz">Quiz</button></nav>
+<nav aria-label="Sections"><button id="n-quest">Journey</button><button id="n-play">Free play</button><button id="n-ear">Sing</button></nav>
 </main>
 <script>
 /* Scene fields
@@ -144,7 +149,7 @@ if(hush.paused)hush.play().catch(()=>{})}
 function build(){const c=ctx=new (window.AudioContext||window.webkitAudioContext)();comp=c.createDynamicsCompressor();comp.connect(c.destination);bus=null;c.onstatechange=()=>{if(c!==ctx)return;if(c.state==='running')clearSnd();else if(!document.hidden&&c.state!=='closed')c.resume().catch(()=>{})}}
 function rebuild(){const old=ctx;build();bad=false;if(mic)micWire();try{old&&old.close().catch(()=>{})}catch(e){}}
 function clearSnd(){bad=false;$('snd').textContent=''}
-function blocked(){bad=true;if(on){on=false;stop();show()}const b=document.createElement('button');b.textContent='Turn sound back on';b.style.width='100%';b.onclick=()=>{if(!$('t-play').hidden){P.mode==='jam'?jam():sayMel();return}if(mic){E.free?free():phrase(false);return}if($('t-learn').hidden){clearSnd();return}on=true;run()};$('snd').replaceChildren(b)}
+function blocked(){bad=true;if(on){on=false;stop();show()}const b=document.createElement('button');b.textContent='Turn sound back on';b.style.width='100%';b.onclick=()=>{if(!$('t-play').hidden){P.mode==='quest'?round(true):P.mode==='jam'?jam():sayMel();return}if(mic){E.free?free():phrase(false);return}if($('t-learn').hidden){clearSnd();return}on=true;run()};$('snd').replaceChildren(b)}
 function audio(){unmute();if(!ctx)build();if(!live())ctx.resume().catch(()=>{});if(!bus){bus=ctx.createGain();bus.gain.value=1.9;bus.connect(comp)}
 const c=ctx;setTimeout(()=>{if(c===ctx&&!document.hidden){if(live())clearSnd();else blocked()}},1200)}
 async function ready(){audio();for(let i=0;i<20&&!live();i++)await new Promise(r=>setTimeout(r,50));return live()}
@@ -303,51 +308,112 @@ const a=el('button',E.slow?'Speed: slow':'Speed: faster',()=>{E.slow=!E.slow;a.t
 r.append(el('button','Mic off',()=>{micOff();stop();E={mode:2,n:0,ok:0};earView()}));b.append(r);plot()}
 function drills(){micOff();E={mode:0,n:0,ok:0};earView();quizNew((LESSONS[L].quiz||[]).map((_,i)=>i))}
 show();drills();
-/* PLAY TAB. Jam: a chord loop with note pads that glow when they belong to the chord. Echo: copy a melody by ear; length and notes adapt. */
-const LOOP=[[0,[0,4,7],'C'],[9,[9,0,4],'A minor'],[5,[5,9,0],'F'],[7,[7,11,2],'G']];
+/* PLAY. Everything happens on note pads placed on the 12-note clock. Pads are scale degrees (semitones above home); P.key moves home, so the shape turns.
+ JOURNEY: LEVELS is a list of small games. No explanations before playing: "go" says what to do in one line, "win" names the idea afterward.
+ Level fields: t title, g game, n rounds to win, go, win, pool (pads), plus game settings:
+ home   homes:[0] or [0,9]. A groove plays; tap the note that feels like rest. (0 = major home, 9 = minor home of the same notes)
+ finish items:[{m:[degrees played],a:[accepted endings]}]. A phrase stops on a leaning note; tap where it wants to go.
+ mood   hear a chord, choose bright or dark.
+ build  sets:[[degrees],...]. Switch notes on and off until your chord matches the one you hear.
+ ride   n catches. The LOOP chords play; tap a note of the chord that is sounding, once per chord. Rings fade as you improve.
+ answer qs:[[degrees],...]. The app asks a phrase, you improvise one of the same length that ends on 1.
+ travel len. Invent a tune, then play it again after home has moved.
+ echo   len. Copy a melody. */
+const LEVELS=[
+{t:'Find home',g:'home',n:4,pool:[0,2,4,7,9],go:'Tap the note that feels like rest.',win:'Every tune has one note that feels like rest. Musicians call it 1, or home.'},
+{t:'Finish the sentence',g:'finish',n:5,pool:[0,2,4,5,7,11],items:[{m:[0,2,4,5],a:[4]},{m:[7,4,2],a:[0,4]},{m:[0,4,7,11],a:[0]},{m:[7,7,5],a:[4]},{m:[4,0,2],a:[0,4]},{m:[7,9,11],a:[0]}],go:'It stopped too soon. Tap the note it wants next.',win:'Some notes lean. 4 falls to 3, 7 climbs to 1, and 2 can step either way. Leaning is what we call tension.'},
+{t:'Sun and moon',g:'mood',n:6,go:'Is this chord bright or dark?',win:'Bright is major, dark is minor. Only one note is different between them: the 3.'},
+{t:'One small move',g:'build',n:5,pool:[0,2,3,4,5,7],sets:[[0,3,7],[0,4,7],[0,5,7],[0,2,7]],go:'Make your chord sound like mine. Tap notes on and off.',win:'1 and 5 held still while one note moved. 3 is bright, ♭3 is dark, and 2 or 4 leaves the chord floating.'},
+{t:'Ride the chords',g:'ride',n:10,pool:[0,2,4,5,7,9,11],go:'Tap a ringed note each time the chord changes.',win:'You landed on each chord\u2019s own notes. That is how solos follow the changes.'},
+{t:'Two homes',g:'home',n:5,homes:[0,9],pool:[0,2,4,7,9],go:'Same five notes, but home can hide in two places. Find it.',win:'The same notes have a bright home and a dark one, three small steps below it. They are called relatives.'},
+{t:'Question and answer',g:'answer',n:3,pool:[0,2,4,7,9],qs:[[0,4,7,2],[4,4,2,7],[7,9,7,2],[0,2,4,7]],go:'I ask, you answer. Play as many notes as I do, and end on 1.',win:'Questions end away from home and answers come back. That is phrasing, and you just improvised it.'},
+{t:'Your tune travels',g:'travel',n:3,len:4,pool:[0,2,4,7,9],go:'Make up a tune: tap any 4 notes.',win:'Your tune is a shape, not a set of notes. Moving it to a new home is called transposing.'},
+/*NEXT-LEVEL*/
+];
+const LOOP=[[0,[0,4,7],0],[9,[9,0,4],1],[5,[5,9,0],0],[7,[7,11,2],0]];
 const STEPS=[[[0,7],2],[[0,7],3],[[0,4,7],3],[[0,2,4],3],[[0,2,4,7],3],[[0,2,4,7],4],[[0,2,4,7,9],4],[[0,2,4,5,7],4],[[0,2,4,5,7,9],5],[[0,2,4,5,7,9,11],5]];
-let P={mode:'jam',spice:false,lv:0,run:0,mel:null,i:0,help:1,open:false,lit:[]};try{P.lv=Math.min(9,+localStorage.getItem('sm-echo')||0)}catch(e){}
-const padM=d=>60+d,pool2=()=>P.mode==='jam'?(P.spice?[0,2,4,5,7,9,11]:[0,2,4,7,9]):STEPS[P.lv][0];
-const tell=t=>{$('pmsg').textContent=t};
-function pads(){const g=pool2(),tight=g.some(d=>g.includes((d+1)%12)),r=tight?30:46;
+let P={mode:'jam',key:0,spice:false,lv:0,run:0,mel:null,i:0,help:1,open:false,lit:[]},J=null,won2={};
+try{P.lv=Math.min(9,+localStorage.getItem('sm-echo')||0);won2=JSON.parse(localStorage.getItem('sm-journey'))||{}}catch(e){}
+const rnd=n=>Math.floor(Math.random()*n),any=a=>a[rnd(a.length)],nm=d=>N[md(d+P.key)],padM=d=>60+P.key+d,newKey=()=>{let k;do k=rnd(11)-5;while(k===P.key);P.key=k};
+const pool2=()=>P.mode==='quest'?J.L.pool||[]:P.mode==='jam'?(P.spice?[0,2,4,5,7,9,11]:[0,2,4,7,9]):STEPS[P.lv][0];
+const tell=t=>{$('pmsg').textContent=t},paint=d=>document.documentElement.style.setProperty('--h',hue(md(d+P.key)));
+function pads(){if(P.mode==='quest'&&J.L.g==='mood'){moodPads();return}
+const g=pool2(),tight=g.some(d=>g.includes((d+1)%12)),r=tight?30:46,blank=P.mode==='quest'&&J.L.g==='home'&&!J.show;
 let h='<circle cx="170" cy="170" r="118" fill="none" stroke="var(--ink)" stroke-opacity=".25" stroke-width="2"/>';
-g.forEach(d=>{const a=(d*30-90)*Math.PI/180,x=170+118*Math.cos(a),y=170+118*Math.sin(a);h+=`<g data-d="${d}" tabindex="0" role="button" aria-label="${N[d]}" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="${r}" fill="${col(d)}" stroke="var(--ink)" stroke-width="${P.lit.includes(d)?6:1.5}"/><text x="${x}" y="${y-(tight?5:7)}" font-size="${tight?18:24}" font-weight="700">${N[d]}</text><text x="${x}" y="${y+(tight?13:17)}" font-size="${tight?13:16}">${D[d]}</text></g>`});
-$('pads').innerHTML=h+'<g id="rip"></g>';document.querySelectorAll('#pads g[data-d]').forEach(e=>{const d=+e.dataset.d;e.onpointerdown=v=>{v.preventDefault();hit(d)};e.onkeydown=v=>{if(v.key==='Enter'||v.key===' '){v.preventDefault();hit(d)}}})}
-function pop(d,big){const e=document.querySelector(`#pads g[data-d="${d}"]`);if(!e)return;const c=e.firstElementChild,x=c.getAttribute('cx'),y=c.getAttribute('cy'),n=document.createElementNS('http://www.w3.org/2000/svg','circle');n.setAttribute('cx',x);n.setAttribute('cy',y);n.setAttribute('r',big?70:52);n.setAttribute('fill',col(d));n.setAttribute('class','ripple');n.style.transformOrigin=`${x}px ${y}px`;$('rip').append(n);setTimeout(()=>n.remove(),700);e.classList.remove('hit');void e.getBoundingClientRect();e.classList.add('hit')}
-function hit(d){audio();tone(padM(d),0,1.1,.24);pop(d,P.lit.includes(d));if(P.mode==='jam'){if(!G.on)tell('Now start the beat and play along.');return}
+const at=d=>{const a=(md(d+P.key)*30-90)*Math.PI/180;return [170+118*Math.cos(a),170+118*Math.sin(a)]};
+if(P.lit.length>2)h+=`<polygon points="${[...P.lit].sort((a,b)=>md(a+P.key)-md(b+P.key)).map(d=>at(d).join()).join(' ')}" fill="var(--panel)" fill-opacity=".55"/>`;
+g.forEach(d=>{const [x,y]=at(d);h+=`<g data-d="${d}" tabindex="0" role="button" aria-label="${nm(d)}" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="${r}" fill="${col(md(d+P.key))}" stroke="var(--ink)" stroke-width="${P.lit.includes(d)?6:1.5}"/><text x="${x}" y="${blank?y:y-(tight?5:7)}" font-size="${tight?18:24}" font-weight="700">${nm(d)}</text>${blank?'':`<text x="${x}" y="${y+(tight?13:17)}" font-size="${tight?13:16}">${D[d]}</text>`}</g>`});
+$('pads').innerHTML=h+'<g id="rip"></g>';bindPads()}
+function moodPads(){$('pads').innerHTML=`<g data-d="0" tabindex="0" role="button" aria-label="Bright" style="transform-origin:90px 160px"><circle cx="90" cy="160" r="70" fill="hsl(48 95% 68%)" stroke="var(--ink)" stroke-width="${P.lit.includes(0)?6:1.5}"/><text x="90" y="160" font-size="22" font-weight="700">bright</text></g><g data-d="1" tabindex="0" role="button" aria-label="Dark" style="transform-origin:250px 160px"><circle cx="250" cy="160" r="70" fill="hsl(250 45% 34%)" stroke="var(--ink)" stroke-width="${P.lit.includes(1)?6:1.5}"/><path d="M276 104a62 62 0 1 0 34 82a52 52 0 0 1-34-82z" fill="hsl(250 60% 80%)"/><text x="228" y="166" font-size="22" font-weight="700">dark</text></g><g id="rip"></g>`;bindPads()}
+function bindPads(){document.querySelectorAll('#pads g[data-d]').forEach(e=>{const d=+e.dataset.d;e.onpointerdown=v=>{v.preventDefault();hit(d)};e.onkeydown=v=>{if(v.key==='Enter'||v.key===' '){v.preventDefault();hit(d)}}})}
+function pop(d,big){const e=document.querySelector(`#pads g[data-d="${d}"]`);if(!e)return;const c=e.firstElementChild,x=c.getAttribute('cx'),y=c.getAttribute('cy'),n=document.createElementNS('http://www.w3.org/2000/svg','circle');n.setAttribute('cx',x);n.setAttribute('cy',y);n.setAttribute('r',big?70:52);n.setAttribute('fill',c.getAttribute('fill'));n.setAttribute('class','ripple');n.style.transformOrigin=`${x}px ${y}px`;$('rip').append(n);setTimeout(()=>n.remove(),700);e.classList.remove('hit');void e.getBoundingClientRect();e.classList.add('hit')}
+function hit(d){audio();if(P.mode==='quest'){if(J.open||J.L.g==='build')GAMES[J.L.g].hit(d);else if(J.L.g!=='mood'){tone(padM(d),0,.8,.18);pop(d)}return}
+tone(padM(d),0,1.1,.24);pop(d,P.lit.includes(d));if(P.mode==='jam'){if(!G.on)tell('Now start the beat and play along.');return}
 if(!P.open)return;if(d===P.mel[P.i]){P.i++;if(P.i===P.mel.length)won();else tell(`${P.i} of ${P.mel.length}`);return}
-P.open=false;const want=P.mel[P.i];P.help=Math.min(2,P.help+1);P.run=0;
-tell(want>d?'Close. The real one is higher. Yours, then the real one.':'Close. The real one is lower. Yours, then the real one.');
-later(()=>{tone(padM(d),0,.6,.2);pop(d)},.7);later(()=>{tone(padM(want),0,.9,.24);pop(want,1)},1.4);later(sayMel,2.8)}
+P.open=false;const want=P.mel[P.i];P.help=Math.min(2,P.help+1);P.run=0;compare(d,want);later(sayMel,2.8)}
+function compare(d,want){tell(`Close. The real one is ${want>d?'higher':'lower'}. Yours, then the real one.`);later(()=>{tone(padM(d),0,.6,.2);pop(d)},.7);later(()=>{tone(padM(want),0,.9,.24);pop(want,1)},1.4)}
 function noise(at,d,v,hp){const n=ctx.createBufferSource(),b=ctx.createBuffer(1,ctx.sampleRate*d,ctx.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length)**3;n.buffer=b;const f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='highpass';f.frequency.value=hp;g.gain.value=v;n.connect(f);f.connect(g);g.connect(bus);n.start(ctx.currentTime+.04+at)}
 function kick(at){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+.04+at;o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(48,t+.12);g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g);g.connect(bus);o.start(t);o.stop(t+.3)}
 const EI=.33;
-function beat(k,at){const c=LOOP[(k>>3)%4],s=k%8;if(s===0||s===5)kick(at);if(s===2||s===6)noise(at,.14,.12,1500);if(s%2)noise(at,.05,.05,6000);
-if(s===0||s===3||s===6)tone(36+(c[0]>7?c[0]-12:c[0])+(s===6?7:0),at,.5,.2);if(s===0)c[1].forEach(d=>tone(48+d,at,2.4,.05));if(s===3||s===6)c[1].forEach(d=>tone(60+d,at,.22,.035))}
-async function jam(){stop();const me=busy;if(!await ready()||me!==busy)return;G.on=true;G.k=0;G.at=ctx.currentTime+.1;const c=ctx;
-const tick=()=>{if(c!==ctx||!bus)return;if(G.at<ctx.currentTime-.5)G.at=ctx.currentTime+.05;while(G.at<ctx.currentTime+.35){const off=Math.max(0,G.at-ctx.currentTime),k=G.k;beat(k,off);if(k%8===0){later(()=>{const l=LOOP[(k>>3)%4];P.lit=l[1];document.documentElement.style.setProperty('--h',hue(l[0]));pads();tell(`${l[2]} chord. The glowing notes are home right now.`)},off)}G.k++;G.at+=EI}};
-G.t=setInterval(tick,90);tick();buttons()}
-function mel(){const [g,n]=STEPS[P.lv],m=[0];while(m.length<n){const d=g[Math.floor(Math.random()*g.length)];if(d!==m[m.length-1])m.push(d)}P.mel=m}
+function beat(k,at,c){c=c||LOOP[(k>>3)%4];const s=k%8,K=P.key;if(s===0||s===5)kick(at);if(s===2||s===6)noise(at,.14,.12,1500);if(s%2)noise(at,.05,.05,6000);
+if(s===0||s===3||s===6)tone(36+K+(c[0]>7?c[0]-12:c[0])+(s===6?7:0),at,.5,.2);if(s===0)c[1].forEach(d=>tone(48+K+d,at,2.4,.05));if(s===3||s===6)c[1].forEach(d=>tone(60+K+d,at,.22,.035))}
+async function groove(cb){stop();const me=busy;if(!await ready()||me!==busy)return;G.on=true;G.k=0;G.at=ctx.currentTime+.1;const c=ctx;
+const tick=()=>{if(c!==ctx||!bus)return;if(G.at<ctx.currentTime-.5)G.at=ctx.currentTime+.05;while(G.at<ctx.currentTime+.35){const off=Math.max(0,G.at-ctx.currentTime),k=G.k;beat(k,off);if(k%8===0)later(()=>{const l=LOOP[(k>>3)%4];paint(l[0]);cb(l)},off);G.k++;G.at+=EI}};G.t=setInterval(tick,90);tick();buttons()}
+const cname=l=>nm(l[0])+(l[2]?' minor':'');
+const jam=()=>groove(l=>{P.lit=l[1];pads();tell(`${cname(l)} chord. The ringed notes are home right now.`)});
+function mel(){const [g,n]=STEPS[P.lv],m=[0];while(m.length<n){const d=any(g);if(d!==m[m.length-1])m.push(d)}P.mel=m;if(P.lv>1)newKey();else P.key=0;paint(0)}
 async function sayMel(){stop();const me=busy;P.open=false;P.i=0;P.lit=[];pads();if(!await ready()||me!==busy)return;tell(P.help===2?'Watch and listen.':P.help===1?'Listen. The first note lights up.':'Just listen.');
-tone(48,0,P.mel.length*.55+1,.07);P.mel.forEach((d,i)=>{tone(padM(d),.4+i*.55,.6,.22);if(P.help===2||(P.help===1&&i===0))later(()=>pop(d),.4+i*.55)});
-later(()=>{P.open=true;P.i=0;tell('Your turn. It starts on C.')},.4+P.mel.length*.55)}
+tone(48+P.key,0,P.mel.length*.55+1,.07);P.mel.forEach((d,i)=>{tone(padM(d),.4+i*.55,.6,.22);if(P.help===2||(P.help===1&&i===0))later(()=>pop(d),.4+i*.55)});
+later(()=>{P.open=true;P.i=0;tell(`Your turn. It starts on ${nm(P.mel[0])}.`)},.4+P.mel.length*.55)}
 function echo(){P.mel||mel();sayMel();buttons()}
 function setLv(n){P.lv=Math.max(0,Math.min(9,n));try{localStorage.setItem('sm-echo',P.lv)}catch(e){}}
 const IDEA={0:'You came back to 1. That is what home feels like.',2:'You ended on 2: one step out, still asking.',4:'You ended on 3: the bright one.',5:'You ended on 4: it wants to lean down to 3.',7:'You ended on 5: open, like a doorway.',9:'You ended on 6: warm, a little wistful.',11:'You ended on 7: hanging just under home.'};
-function won(){P.open=false;const clean=P.help===0,m=P.mel;let up='';
-if(P.help===2)setLv(P.lv-1);else if(clean||P.lv<2){P.run++;if(P.run>1){setLv(P.lv+1);P.run=0;up=' Next one grows.'}}
-tell('Yes! '+IDEA[m[m.length-1]]+up);
-m.forEach((d,i)=>{const t=.7+i*EI;tone(padM(d),t,.5,.2);later(()=>pop(d,1),t)});for(let k=0;k<8;k++)beat(k,.7+k*EI);
-P.help=P.help===2?1:0;later(()=>{mel();sayMel()},4.4)}
+function party(m,at){m.forEach((d,i)=>{const t=at+i*EI;tone(padM(d),t,.5,.2);later(()=>pop(((d%12)+12)%12,1),t)});for(let k=0;k<8;k++)beat(k,at+k*EI,LOOP[0])}
+function won(){P.open=false;const m=P.mel;let up='';if(P.help===2)setLv(P.lv-1);else if(P.help===0||P.lv<2){P.run++;if(P.run>1){setLv(P.lv+1);P.run=0;up=' Next one grows.'}}
+tell('Yes! '+IDEA[m[m.length-1]]+up);party(m,.7);P.help=P.help===2?1:0;later(()=>{mel();sayMel()},4.4)}
+/* ---- journey games: start() begins a round, hit(d) handles a tap, clue() helps ---- */
+const drone=(d,t)=>tone((d>7?36:48)+P.key+d,0,t,.1),say3=(m,at,gap)=>m.forEach((d,i)=>tone(padM(d),at+i*gap,gap+.15,.22));
+const ring=a=>{P.lit=a;pads()};
+const GAMES={
+home:{start(){if(!J.again){J.a=any(J.L.homes||[0]);newKey();const g=J.L.pool,m=[J.a];while(m.length<6)m.push(any(g.filter(d=>d!==m[m.length-1])));m.push(J.got<2?J.a:any(g.filter(d=>d!==J.a&&d!==m[5])));J.m=m;J.show=false}ring([]);
+const c=J.a?LOOP[1]:LOOP[0];for(let k=0;k<16;k++)beat(k,.1+k*EI,c);J.m.forEach((d,i)=>tone(padM(d),.1+i*2*EI,.6,.16));J.open=true;tell(J.L.go)},
+hit(d){tone(padM(d),0,1.4,.26);pop(d);if(d===J.a){J.show=true;ring([J.a]);good(`Yes, ${nm(d)} is home.`)}else miss('That one still floats. Listen for the floor underneath.')},clue(){ring([J.a]);tell('The ringed note is the floor. Hear how it settles.')}},
+finish:{start(){if(!J.again){J.it=any(J.L.items.filter(x=>x!==J.it));newKey()}ring([]);paint(0);[0,4,7].forEach(d=>tone(48+P.key+d,0,4,.05));say3(J.it.m,.3,.45);J.it.m.forEach((d,i)=>later(()=>pop(d),.3+i*.45));J.open=true;tell(J.L.go)},
+hit(d){const l=J.it.m[J.it.m.length-1];tone(padM(l===11&&d===0?12:d),0,1.4,.26);pop(d);if(J.it.a.includes(d))good(`${D[l]} leans to ${D[d]}. Feel it land?`);else miss(d===l?'That is where it is stuck. It wants to move.':'Hmm, still restless. Try a close neighbor of the last note.')},clue(){ring(J.it.a);tell('The ringed note lets it land.')}},
+mood:{start(){if(!J.again){J.a=J.got===0?0:rnd(2);newKey()}ring([]);const c=[0,J.a?3:4,7];paint(J.a?3:0);c.forEach((d,i)=>tone(padM(d)-5,.1+i*.16,1.6,.14));c.forEach(d=>tone(padM(d)-5,1,2,.11));J.open=true;tell(J.L.go)},
+hit(d){pop(d);if(d===J.a)good(d?'Yes, dark. The middle note sits lower.':'Yes, bright. The middle note sits higher.');else{miss('Compare. First bright, then dark, then yours again.');J.open=false;[4,3,J.a?3:4].forEach((t,i)=>{[0,t,7].forEach(x=>tone(padM(x)-5,.9+i*1.3,1.1,.12));if(i<2)later(()=>pop(i),.9+i*1.3)});later(()=>{J.open=true;tell('So which one is it?')},4.4)}},clue(){ring([J.a]);tell('It is the ringed one. Hear it again and notice the middle note.')}},
+build:{start(){if(!J.again){if(!J.set){J.set=[0,4,7];newKey()}J.a=any(J.L.sets.filter(s=>s.join()!==J.set.join()))}paint(0);ring(J.set);J.a.forEach((d,i)=>tone(padM(d),.1+i*.2,1.2,.15));J.a.forEach(d=>tone(padM(d),.9,1.8,.12));J.open=true;tell(J.L.go)},
+hit(d){pop(d);J.set=(J.set.includes(d)?J.set.filter(x=>x!==d):[...J.set,d]).sort((a,b)=>a-b);J.set.forEach(x=>tone(padM(x),0,1.3,.13));ring(J.set);if(J.open&&J.set.join()===J.a.join())good('That is it. Same sound, same shape.');else if(J.open)tell('This is yours now. Same as mine?')},clue(){const add=J.a.find(d=>!J.set.includes(d)),off=J.set.find(d=>!J.a.includes(d));tell(off!==undefined?`Turn off ${nm(off)}.`:`Turn on ${nm(add)}.`)}},
+ride:{start(){J.lost=0;J.took=true;groove(l=>{if(!J.took&&++J.lost>1)J.fade=false;J.c=l;J.took=false;J.open=true;ring(J.got>=5&&J.fade!==false?[]:l[1]);tell(P.lit.length?`${cname(l)}. Land on a ringed note.`:`${cname(l)}. No rings now. Trust your ear.`)})},
+hit(d){tone(padM(d),0,1,.24);const ok=J.c&&J.c[1].includes(d);pop(d,ok);if(ok&&!J.took){J.took=true;J.lost=0;J.got++;dots();if(J.got>=J.L.n)levelWon();else tell(any(['Landed.','Nice.','Right inside the chord.','Smooth.']))}else if(!ok)tell('Passing note. Slide to a neighbor.')},clue(){J.fade=false;if(J.c)ring(J.c[1])}},
+answer:{start(){if(!J.again){J.q=any(J.L.qs.filter(x=>x!==J.q));newKey()}J.in=[];ring(J.miss>1?[0]:[]);paint(7);drone(0,4);say3(J.q,.3,.45);J.q.forEach((d,i)=>later(()=>pop(d),.3+i*.45));J.open=false;tell('Listen to my question.');later(()=>{J.open=true;paint(0);tell(`Your answer: ${J.q.length} notes, ending on ${nm(0)}.`)},.3+J.q.length*.45)},
+hit(d){tone(padM(d),0,.8,.24);pop(d);J.in.push(d);const left=J.q.length-J.in.length;if(left)return tell(left===1?`Last one. Come home to ${nm(0)}.`:`${left} to go.`);if(d===0){good('Listen to our conversation.',5.6);later(()=>party([...J.q,...J.in],.1),.6)}else{J.open=false;miss('Lovely, but the door is still open. End on 1 this time.');later(()=>{J.again=true;GAMES.answer.start()},1.8)}},clue(){ring([0]);tell('Play anything you like, then end on the ringed note.')}},
+travel:{start(){if(!J.again){newKey();J.tune=null}J.in=[];ring([]);paint(0);if(J.tune){say3(J.tune,.2,.45);if(J.miss)J.tune.forEach((d,i)=>later(()=>pop(d),.2+i*.45));later(()=>{J.open=true;tell(`Same tune, new home. Start on ${nm(J.tune[0])}.`)},.2+J.tune.length*.45);tell('Here is your tune in its new home.');J.open=false}else{drone(0,3);J.open=true;tell(J.L.go)}},
+hit(d){tone(padM(d),0,.8,.24);pop(d);if(!J.tune){J.in.push(d);const left=J.L.len-J.in.length;if(left)return tell(`${left} more.`);J.tune=J.in;J.open=false;tell('Now watch home move.');later(()=>{newKey();J.again=true;GAMES.travel.start()},1.2);return}
+const w=J.tune[J.in.length];if(d!==w){J.open=false;miss('x');compare(d,w);later(()=>{J.again=true;GAMES.travel.start()},2.8);return}J.in.push(d);if(J.in.length===J.tune.length){good('Your tune made the trip.',4.2);later(()=>party(J.tune,.1),.5)}},clue(){if(J.tune){J.miss=1;J.again=true;stop();audio();GAMES.travel.start()}else tell('Anything works. Try starting on 1.')}},
+echo:{start(){if(!J.again){const m=[0];while(m.length<J.L.len)m.push(any(J.L.pool.filter(d=>d!==m[m.length-1])));J.m=m;newKey()}J.in=0;ring([]);paint(0);drone(0,4);say3(J.m,.3,.5);J.m.forEach((d,i)=>{if(!i||J.miss)later(()=>pop(d),.3+i*.5)});J.open=false;tell('Listen.');later(()=>{J.open=true;tell('Your turn.')},.3+J.m.length*.5)},
+hit(d){tone(padM(d),0,.8,.24);pop(d);if(d!==J.m[J.in]){J.open=false;miss('x');compare(d,J.m[J.in]);later(()=>{J.again=true;GAMES.echo.start()},2.8)}else if(++J.in===J.m.length)good('You caught it.')},clue(){J.miss=1;J.again=true;stop();audio();GAMES.echo.start()}}};
+function miss(t){J.miss++;tell(t);if(J.miss>1&&['home','finish','mood'].includes(J.L.g))later(()=>GAMES[J.L.g].clue(),1.2)}
+function good(t,wait){J.open=false;J.got++;dots();tell(t);later(()=>J.got>=J.L.n?levelWon():round(),wait||2.4)}
+async function round(again){stop();const me=busy;J.again=!!again;if(!again)J.miss=0;J.open=false;pads();buttons();if(!await ready()||me!==busy)return;GAMES[J.L.g].start()}
+function dots(){$('qdots').innerHTML=Array.from({length:J.L.n},(_,i)=>`<i class="${i<J.got?'d':''}"></i>`).join('')}
+function levelWon(){stop();audio();J.over=true;J.open=false;won2[J.L.t]=1;try{localStorage.setItem('sm-journey',JSON.stringify(won2))}catch(e){}
+J.show=true;const m=[0,4,7,12];m.forEach((d,i)=>tone(padM(d),.1+i*.13,1.6,.16));if(J.L.pool)J.L.pool.forEach((d,i)=>later(()=>pop(d,1),.1+i*.12));tell(J.L.win);buttons()}
+function quest(i){tab('play',true);micOff();stop();P.mode='quest';J={i,L:LEVELS[i],got:0,miss:0};newKey();P.lit=[];$('ptabs').hidden=true;$('qhead').hidden=false;$('qt').textContent=J.L.t;dots();round()}
+function map(){const next=LEVELS.findIndex(l=>!won2[l.t]);$('qmap').innerHTML=LEVELS.map((l,i)=>`<button data-q="${i}" class="${i===next?'nx':''}" style="margin-inline-start:${(26+26*Math.sin(i*1.05)).toFixed(0)}px"><b style="background:hsl(${i*30%360} 78% 72%)">${won2[l.t]?'✓':i+1}</b><span>${l.t}</span></button>`).join('')+'<p class="soft" style="text-align:center;margin-top:10px">A new game arrives every evening.</p>';document.querySelectorAll('#qmap button').forEach(b=>b.onclick=()=>quest(+b.dataset.q))}
 function buttons(){const b=$('pbtn');b.textContent='';const add=(t,f,p)=>{const x=el('button',t,f);if(p!==undefined)x.setAttribute('aria-pressed',p);b.append(x)};
+if(P.mode==='quest'){if(J.over){if(J.i+1<LEVELS.length)add('Next game',()=>quest(J.i+1),true);add('Play again',()=>quest(J.i));add('Map',()=>tab('quest'));return}
+const r=J.L.g==='ride';add(r?(G.on?'Pause':'Start the beat'):'Hear it again',()=>{if(r&&G.on){stop();buttons()}else round(true)});add('Give me a clue',()=>GAMES[J.L.g].clue());return}
 $('mjam').setAttribute('aria-pressed',P.mode==='jam');$('mecho').setAttribute('aria-pressed',P.mode==='echo');
-if(P.mode==='jam'){add(G.on?'Stop the beat':'Start the beat',()=>{if(G.on){stop();P.lit=[];pads();buttons();tell('Tap any note. They all fit.')}else jam()});add('Add 4 and 7',()=>{P.spice=!P.spice;pads();buttons();tell(P.spice?'F and B pull hard. Land them on a glowing note.':'Back to five notes that always fit.')},P.spice)}
+if(P.mode==='jam'){add(G.on?'Stop the beat':'Start the beat',()=>{if(G.on){stop();P.lit=[];pads();buttons();tell('Tap any note. They all fit.')}else jam()});add('Add 4 and 7',()=>{P.spice=!P.spice;pads();buttons();tell(P.spice?'4 and 7 pull hard. Let them fall onto a ringed note.':'Back to five notes that always fit.')},P.spice);add('New key',()=>{const g=G.on;newKey();P.lit=[];paint(0);pads();tell(`Home moved to ${nm(0)}. The shape just turned.`);if(g)jam()})}
 else{add('Hear it again',sayMel);add('Show me',()=>{P.help=2;sayMel()});add('Easier',()=>{setLv(P.lv-1);P.run=0;P.help=1;mel();sayMel()});add('Harder',()=>{setLv(P.lv+1);P.run=0;P.help=0;mel();sayMel()})}}
-function mode(m){stop();P.mode=m;P.lit=[];pads();if(m==='echo')echo();else{buttons();tell('Tap any note. They all fit.')}}
-$('mjam').onclick=()=>mode('jam');$('mecho').onclick=()=>mode('echo');
-function tab(t,keep){if(!keep){on=false;stop();micOff();P.open=false;P.lit=[]}['play','learn','ear','quiz'].forEach(x=>{$('t-'+x).hidden=x!==t;$('n-'+x).setAttribute('aria-pressed',x===t)});if(!keep){if(t==='play')mode(P.mode==='echo'?'echo':'jam');else show();if(t==='ear'){E={mode:E.mode||0,n:0,ok:0};earView()}}scrollTo(0,0)}
-['play','learn','ear','quiz'].forEach(x=>$('n-'+x).onclick=()=>tab(x));
-tab('play');
+function mode(m){stop();P.mode=m;P.lit=[];$('ptabs').hidden=false;$('qhead').hidden=true;if(m==='echo'){if(!P.mel)mel();pads();echo()}else{pads();buttons();tell('Tap any note. They all fit.')}}
+$('mjam').onclick=()=>mode('jam');$('mecho').onclick=()=>mode('echo');$('qback').onclick=()=>tab('quest');
+/* The first two written lessons (t-learn, t-quiz) are kept but no longer shown. */
+function tab(t,quick){on=false;stop();micOff();P.open=false;P.lit=[];['play','quest','ear','learn','quiz'].forEach(x=>{$('t-'+x).hidden=x!==t;const n=$('n-'+x);if(n)n.setAttribute('aria-pressed',x===t)});if(quick)$('n-play').setAttribute('aria-pressed',false),$('n-quest').setAttribute('aria-pressed',true);
+else if(t==='play')mode(P.mode==='echo'?'echo':'jam');else{P.key=0;paint(0);if(t==='quest')map();if(t==='ear'){E={mode:E.mode||0,n:0,ok:0};earView()}}scrollTo(0,0)}
+['play','quest','ear'].forEach(x=>$('n-'+x).onclick=()=>tab(x));
+tab('quest');
 try{if(sessionStorage.getItem('sm-mic')){sessionStorage.removeItem('sm-mic');tab('ear');E.mode=2;earView()}}catch(e){}
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
