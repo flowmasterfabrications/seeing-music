@@ -172,47 +172,76 @@ const o=el('div','');o.className='opts';Q.o.forEach(i=>{const x=el('button',q.o[
 if(Q.g!==null){b.append(el('p',(Q.g===q.a?'Yes. ':'Not quite. ')+q.why),el('button',Q.i+1<Q.ids.length?'Next question':'See score',()=>{Q.i++;Q.g=null;order();quizView()}))}}
 function micOff(){if(mic){clearInterval(mic.t);mic.st.getTracks().forEach(t=>t.stop());mic.src.disconnect();mic=null;unmute()}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mic){micOff();E={mode:2,n:0,ok:0};stop();earView()}});
-/* YIN pitch detection: returns Hz, or 0 when no clear note is heard */
-function pitch(x,sr){let e=0;for(let i=0;i<1200;i++)e+=x[i]*x[i];if(Math.sqrt(e/1200)<.006)return 0;
-const hi=Math.min(Math.floor(sr/70),x.length-1201),lo=Math.floor(sr/1100),d=new Float32Array(hi+1);let sum=0;d[0]=1;
-for(let k=1;k<=hi;k++){let v=0;for(let i=0;i<1200;i++){const q=x[i]-x[i+k];v+=q*q}sum+=v;d[k]=sum?v*k/sum:1}
-for(let k=lo;k<hi;k++)if(d[k]<.15){while(k+1<hi&&d[k+1]<d[k])k++;const a=d[k-1],b=d[k],c=d[k+1],m=a-2*b+c;return sr/(k+(m?(a-c)/(2*m):0))}return 0}
+/* YIN pitch detection: returns [Hz or 0, loudness]. Higher sensitivity accepts quieter, breathier sound. */
+let sens=8;try{sens=+localStorage.getItem('sm-sens')||8}catch(e){}
+function pitch(x,sr){let m=0,e=0;for(const v of x)m+=v;m/=x.length;for(let i=0;i<x.length;i++){x[i]-=m;e+=x[i]*x[i]}const rms=Math.sqrt(e/x.length);
+if(rms<.006*10**(-(sens-1)/4))return [0,rms];
+const hi=Math.min(Math.floor(sr/65),x.length-1201),lo=Math.floor(sr/1100),d=new Float32Array(hi+1);let sum=0,best=lo;d[0]=1;
+for(let k=1;k<=hi;k++){let v=0;for(let i=0;i<1200;i++){const q=x[i]-x[i+k];v+=q*q}sum+=v;d[k]=sum?v*k/sum:1;if(k>=lo&&d[k]<d[best])best=k}
+let k=0;for(let j=lo;j<hi;j++)if(d[j]<.18){k=j;while(k+1<hi&&d[k+1]<d[k])k++;break}
+if(!k&&d[best]<.2+.025*sens&&best>lo&&best<hi)k=best;if(!k||k>=hi)return [0,rms];
+const a=d[k-1],b=d[k],c=d[k+1],q=a-2*b+c;return [sr/(k+(q?(a-c)/(2*q):0)),rms]}
 async function micOn(){const p=$('cmsg');
 try{sessionStorage.setItem('sm-mic','1')}catch(e){}
-let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}})}
 catch(e){p.textContent=e&&e.name==='NotFoundError'?'I could not find a microphone on this device.':'The microphone is blocked. Close the app fully, open it again and tap Allow. If it does not ask, check Settings, Apps, Safari, Microphone.';return}
 try{sessionStorage.removeItem('sm-mic')}catch(e){}
 if(E.mode!==2||mic){st.getTracks().forEach(t=>t.stop());return}
-mic={st};audio();const an=ctx.createAnalyser();an.fftSize=4096;mic.src=ctx.createMediaStreamSource(st);mic.src.connect(an);mic.buf=new Float32Array(4096);
-mic.t=setInterval(()=>{an.getFloatTimeDomainData(mic.buf);hear(pitch(mic.buf,ctx.sampleRate))},50);
-aim()}
-function aim(){pick();E.help=false;E.pts=[];E.held=0;E.t0=0;E.open=false;cue();later(()=>{E.open=true;say('Now sing it. Any octave is fine.')},2.9);earView()}
+mic={st,last:[],seen:0};audio();const an=ctx.createAnalyser();an.fftSize=4096;mic.src=ctx.createMediaStreamSource(st);mic.src.connect(an);mic.buf=new Float32Array(4096);
+E.home=53+Math.floor(Math.random()*8);E.slow=true;E.stage='idle';E.pts=[];
+mic.t=setInterval(()=>{an.getFloatTimeDomainData(mic.buf);hear(...pitch(mic.buf,ctx.sampleRate))},40);earView();phrase(true)}
 const say=t=>{const e=$('cmsg');if(e&&e.textContent!==t)e.textContent=t};
-function hear(f){if(E.mode!==2||!E.open||E.done)return;const now=performance.now();let c=null;
-if(f){const want=440*2**((E.home+E.d-69)/12);c=1200*Math.log2(f/want);c=((c+600)%1200+1200)%1200-600;if(!E.t0)E.t0=now}
-E.pts.push([now,c]);trace();if(c===null){E.held=Math.max(0,E.held-1);return}
-const near=E.pts.slice(-5).filter(q=>q[1]!==null).map(q=>q[1]).sort((a,b)=>a-b),m=near[near.length>>1],a=Math.abs(m);
-if(a<=35){E.held++;say('On it. Hold it steady.');if(E.held>=24)landed(now)}
-else{E.held=Math.max(0,E.held-2);const w=m<0?'low':'high',go=m<0?'Raise':'Lower';say(a<70?`Just a little ${w}. ${go} it by a hair.`:a<160?`About ${a<130?'a half step':'three quarters of a step'} too ${w}. ${go} it slowly.`:`Too ${w} by about ${Math.round(a/100)} half steps. ${go} it in one slow slide.`)}}
-function landed(now){E.done=true;E.open=false;const v=E.pts.filter(q=>q[1]!==null),first=v.slice(1,6).map(q=>q[1]).sort((a,b)=>a-b)[2]||0,hold=v.slice(-20).map(q=>q[1]),mean=hold.reduce((a,b)=>a+b,0)/hold.length,wob=Math.sqrt(hold.reduce((a,b)=>a+(b-mean)**2,0)/hold.length),t=(now-E.t0)/1000;
-E.n++;if(!E.help)E.ok++;const s=stats[E.d]=stats[E.d]||[0,0];s[1]++;if(!E.help)s[0]++;try{localStorage.setItem('sm-ear',JSON.stringify(stats))}catch(e){}
-let m='You landed on '+D[E.d]+'. ';
-if(Math.abs(first)>70)m+=`You came in ${first<0?'low and slid up':'high and slid down'}. Next time, hear the note silently for a full breath, then start on it.`;
-else if(wob>16)m+='Clean start, but it wavered. Sing a little softer and let the air flow evenly.';
-else if(Math.abs(mean)>15)m+=`Smooth. You sat slightly ${mean<0?'low':'high'}, so aim a hair ${mean<0?'higher':'lower'}.`;
-else m+=t<2.2?'Straight there and steady. That is the feeling to remember.':'It took a moment to find, then you held it well.';
-E.msg=m;earView();trace()}
-function trace(){const g=$('ctrace');if(!g||!E.pts)return;const end=E.pts.length?E.pts[E.pts.length-1][0]:0,Y=c=>85-Math.max(-420,Math.min(420,c))*.18;let d='',up=true,last=null;
-E.pts=E.pts.filter(q=>end-q[0]<20000);E.pts.forEach(([t,c])=>{if(end-t>6000)return;if(c===null){up=true;return}const x=(320-(end-t)*.05).toFixed(1),y=Y(c).toFixed(1);d+=(up?'M':'L')+x+' '+y;up=false;last=[x,y]});
-g.innerHTML=`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`+(last?`<circle cx="${last[0]}" cy="${last[1]}" r="8" fill="var(--ink)"/>`:'')}
-function coach(b,p){p.id='cmsg';
-if(!mic){p.textContent=E.n?`${E.ok} of ${E.n} landed without help. The microphone is off.`:'Sing or hum, and see your voice as a line moving toward the note. Use headphones if you can. Your voice stays on this device and is not recorded.';b.append(el('button',E.n?'Go again':'Turn on microphone',()=>{E={mode:2,n:0,ok:0};micOn()}));return}
-p.textContent=E.done?E.msg:'Listen to home first.';const h=el('p',`Round ${Math.min(E.n+(E.done?0:1),6)} of 6: sing ${D[E.d]}`);h.style.fontWeight=700;b.insertBefore(h,p);
-const g=document.createElement('div');g.innerHTML=`<svg viewBox="0 0 340 170" width="100%" role="img" aria-label="Your pitch over time against the target note" style="display:block;font-family:inherit"><rect width="340" height="170" rx="10" fill="var(--bg)"/><rect y="78.7" width="340" height="12.6" fill="${col(md(E.home+E.d))}"/><text x="10" y="20" font-size="13" fill="var(--soft)">too high</text><text x="10" y="160" font-size="13" fill="var(--soft)">too low</text><text x="10" y="72" font-size="13" font-weight="700" fill="var(--ink)">${D[E.d]}</text><g id="ctrace"></g></svg>`;b.append(g);
+const near=(c,s)=>((c-s+6)%12+12)%12-6;
+function phrase(fresh){const g=LESSONS[L].ear.deg,n=g.length;
+if(fresh||!E.ph){let i=0;const a=[0];while(a.length<7){const r=Math.random(),h=(Math.random()<.5?-1:1)*(r>.8?2:1);let j=i+h;if(j<0||j>=n)j=i-h;i=Math.max(0,Math.min(n-1,j));a.push(i)}if(a[6]===0)a[6]=1;a.push(0);E.ph=a.map(k=>g[k])}
+E.free=false;E.stage='hear';E.pts=[];E.res=null;E.dur=.5;quiet();
+seq([[E.home-12,0,3,1],[chord(),0,3,1],...E.ph.map((d,k)=>[E.home+d,3+k,1])]);E.start=performance.now()+1540;later(sing,1.5+E.ph.length*.5+.3);earView()}
+function sing(){E.stage='sing';E.free=false;E.pts=[];E.res=null;E.dur=E.slow?1.5:.9;E.quietAt=0;quiet();const lead=1.8;
+seq([[E.home-12,0,3,1],[E.home+E.ph[0],0,2]]);if(E.guide)E.ph.forEach((d,k)=>tone(E.home+d,lead+k*E.dur,E.dur+.1,.12));
+E.start=performance.now()+lead*1000;later(finish,lead+E.ph.length*E.dur+.15);earView()}
+function free(){E.free=true;E.stage='free';E.pts=[];quiet();seq([[E.home-12,0,4,1],[chord(),0,4,1]]);earView()}
+function hear(f,rms){if(E.mode!==2||!mic)return;const now=performance.now(),lv=$('clev');
+if(lv)lv.style.width=Math.max(0,Math.min(100,(20*Math.log10(rms+1e-7)+90)*1.4)).toFixed(0)+'%';
+let s=null;if(f){mic.last.push(69+12*Math.log2(f/440));if(mic.last.length>3)mic.last.shift();mic.seen=now;s=[...mic.last].sort((a,b)=>a-b)[mic.last.length>>1]-E.home}else if(now-mic.seen>200)mic.last=[];
+const ro=$('cnote');if(ro){if(s!==null){const r=Math.round(s),c=Math.round((s-r)*100);ro.textContent=`${N[md(E.home+r)]} (${D[md(r)]})  ${c>0?'+':c<0?'−':''}${Math.abs(c)}`}else if(now-mic.seen>500)ro.textContent='listening'}
+if(E.stage==='free'){const o=s===null?null:((s+1)%12+12)%12-1;E.pts.push([now,o]);while(E.pts.length&&now-E.pts[0][0]>7000)E.pts.shift();
+if(o!==null&&now-(E.said||0)>350){E.said=now;const g=LESSONS[L].ear.deg.concat(12).sort((a,b)=>Math.abs(a-o)-Math.abs(b-o))[0],c=Math.round((o-g)*100);say(Math.abs(c)<=30?`${D[md(g)]}, right on it.`:Math.abs(c)<=90?`Near ${D[md(g)]}. ${c<0?'Lift':'Ease down'} a little.`:`Between notes. ${D[md(g)]} is the closest.`)}}
+if(E.stage==='sing'){const u=(now-E.start)/1000/E.dur,k=Math.floor(u);if(u>=0&&k<E.ph.length){const c=s===null?null:near(s,E.ph[k]);E.pts.push([u,c===null?null:E.ph[k]+c,c]);
+if(now-(E.said||0)>300){if(c!==null){E.said=now;const a=Math.abs(c)*100,w=c<0?'Lift':'Ease down';say(a<=40?'On the line.':a<=80?`${w} a hair.`:a<=170?`${w} about a half step.`:`${w} more, toward ${D[E.ph[k]]}.`)}else if(now-mic.seen>600){E.said=now;say('Keep the sound flowing.')}}}
+else if(u<0)say(u*E.dur>-.7?'Sing.':'Breathe in. Your first note is sounding.')}
+plot()}
+function finish(){E.stage='done';const P=E.pts,mid=a=>a.sort((x,y)=>x-y)[a.length>>1];
+E.res=E.ph.map((d,k)=>{const a=P.filter(q=>q[0]>=k&&q[0]<k+1),v=a.filter(q=>q[2]!==null&&q[0]-k>.25).map(q=>q[2]*100),h=a.find(q=>q[2]!==null&&Math.abs(q[2])<.5);return {d,c:v.length>2?mid(v):null,t:h?h[0]-k:1}});
+const R=E.res,heard=P.filter(q=>q[2]!==null).length/Math.max(1,P.length),got=R.filter(r=>r.c!==null),hit=got.filter(r=>Math.abs(r.c)<=45),tip=[];
+R.forEach(r=>{const s=stats[r.d]=stats[r.d]||[0,0];if(r.c!==null){s[1]++;if(Math.abs(r.c)<=45)s[0]++}});try{localStorage.setItem('sm-ear',JSON.stringify(stats))}catch(e){}
+if(heard<.6)tip.push(`I heard you for ${Math.round(heard*100)}% of it. Connect the notes on one breath, move closer, or raise the sensitivity.`);
+const bad=got.filter(r=>Math.abs(r.c)>45).sort((a,b)=>Math.abs(b.c)-Math.abs(a.c))[0],bias=got.length?got.reduce((a,r)=>a+Math.max(-100,Math.min(100,r.c)),0)/got.length:0,late=hit.length?hit.reduce((a,r)=>a+r.t,0)/hit.length:0;
+if(got.length>3&&Math.abs(bias)>22)tip.push(`Overall you sit ${bias<0?'low. Think of each note from slightly above':'high. Relax and sing a little softer'}.`);
+if(bad)tip.push(`${D[bad.d]} was the hardest, ${Math.abs(bad.c)<100?'a little':'about '+(Math.round(Math.abs(bad.c)/50)/2)+' half steps'} ${bad.c<0?'low':'high'}.`);
+if(late>.3)tip.push('You slide into notes late. Hear the next one before you leave the last.');
+if(!tip.length)tip.push('Smooth and connected. Try it faster.');
+E.msg=`${hit.length} of ${R.length} notes on the line. `+tip.slice(0,2).join(' ');quiet();earView()}
+function plot(){const g=$('ctrace');if(!g)return;const Y=E.Y,X=E.stage==='free'?t=>330-(performance.now()-t)*.046:u=>10+u*320/E.ph.length,gap=E.stage==='free'?220:.22/(E.dur||1);
+let d='',pr=null;E.pts.forEach(q=>{if(q[1]===null)return;const y=Y(q[1]);d+=(pr&&q[0]-pr[0]<gap&&Math.abs(q[1]-pr[1])<7?'L':'M')+X(q[0]).toFixed(1)+' '+y.toFixed(1);pr=q});
+let h=`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
+if(pr&&E.stage!=='done')h+=`<circle cx="${X(pr[0])}" cy="${Y(pr[1])}" r="7" fill="var(--ink)"/>`;
+if(E.stage==='sing'||E.stage==='hear'){const u=(performance.now()-E.start)/1000/E.dur;if(u>=0&&u<=E.ph.length)h+=`<path d="M${X(u)} 6V204" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 4"/>`}
+g.innerHTML=h}
+function coach(b,p){p.id='cmsg';p.setAttribute('aria-live','off');
+if(!mic){p.textContent='Sing a whole phrase and watch your voice trace it, with readings the entire time. Your voice stays on this device and is not recorded.';b.append(el('button','Turn on microphone',()=>{E={mode:2,n:0,ok:0};micOn()}));return}
+const tabs=el('div','');tabs.className='row';[['Follow the line',()=>phrase(false),!E.free],['Sing freely',free,E.free]].forEach(([t,f,o])=>{const x=el('button',t,f);x.setAttribute('aria-pressed',!!o);tabs.append(x)});b.insertBefore(tabs,p);
+p.textContent=E.stage==='done'?E.msg:E.stage==='hear'?'Listen first. Imagine singing along.':E.stage==='free'?'Sing anything. Slide, hold, explore.':'Breathe in. Your first note is sounding.';
+const g=LESSONS[L].ear.deg,R=E.free?[...g,12]:E.ph||g,lo=Math.min(...R)-2,hi=Math.max(...R)+2;E.Y=s=>200-(Math.max(lo,Math.min(hi,s))-lo)*190/(hi-lo);
+const w=320/(E.ph||[1]).length,hh=Math.min(20,190/(hi-lo)*.95);let bars='';
+if(E.free)R.forEach(d=>bars+=`<rect x="0" y="${E.Y(d)-4}" width="340" height="8" fill="${col(md(E.home+d))}"/><text x="8" y="${E.Y(d)-8}" font-size="13" font-weight="700" fill="var(--ink)">${D[md(d)]}</text>`);
+else if(E.ph)E.ph.forEach((d,k)=>{const r=E.res&&E.res[k],ok=r&&r.c!==null&&Math.abs(r.c)<=45,x=10+k*w,y=E.Y(d);bars+=`<rect x="${x+1}" y="${y-hh/2}" width="${w-2}" height="${hh}" rx="5" fill="${col(md(E.home+d))}" stroke="var(--ink)" stroke-width="${ok?2.5:0}"/><text x="${x+w/2}" y="${y-hh/2-5}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--ink)">${D[d]}${r&&!ok?(r.c===null?' ?':r.c<0?' ↑':' ↓'):''}</text>`});
+const v=document.createElement('div');v.innerHTML=`<p id="cnote" style="font-size:26px;font-weight:700;white-space:pre;margin-bottom:8px">listening</p><svg viewBox="0 0 340 210" width="100%" role="img" aria-label="Your voice drawn over the target notes" style="display:block;font-family:inherit"><rect width="340" height="210" rx="10" fill="var(--bg)"/>${bars}<g id="ctrace"></g></svg><div style="height:8px;border-radius:4px;background:var(--line);margin:12px 0;overflow:hidden"><div id="clev" style="height:100%;width:0;background:var(--ink)"></div></div><label for="csens" style="font-size:15px">Microphone sensitivity</label><input id="csens" type="range" min="1" max="10" step="1" value="${sens}" style="width:100%;height:36px;accent-color:var(--ink)">`;b.append(v);
+$('csens').oninput=e=>{sens=+e.target.value;try{localStorage.setItem('sm-sens',sens)}catch(x){}};
 const r=el('div','');r.className='row';
-if(E.done)r.append(el('button',E.n<6?'Next note':'See score',()=>{if(E.n<6)aim();else{micOff();earView()}}));
-else r.append(el('button','Hear home again',()=>{E.open=false;E.held=0;cue();later(()=>{E.open=true;say('Now sing it.')},2.9)}),el('button','Give me the note',()=>{E.help=true;E.open=false;E.held=0;quiet();seq([[E.home+E.d,0,3,1]]);later(()=>{E.open=true;say('Match that note.')},1.9)}));
-r.append(el('button','Mic off',()=>{micOff();stop();earView()}));b.append(r);trace()}
+if(E.free)r.append(el('button','Hear home',free));
+else{if(E.stage==='done')r.append(el('button','Sing it again',sing),el('button','New phrase',()=>phrase(true)));
+const a=el('button',E.slow?'Speed: slow':'Speed: faster',()=>{E.slow=!E.slow;a.textContent=E.slow?'Speed: slow':'Speed: faster'}),c=el('button','Guide tone (headphones)',()=>{E.guide=!E.guide;c.setAttribute('aria-pressed',E.guide)});c.setAttribute('aria-pressed',!!E.guide);r.append(el('button','Hear it again',()=>phrase(false)),a,c)}
+r.append(el('button','Mic off',()=>{micOff();stop();E={mode:2,n:0,ok:0};earView()}));b.append(r);plot()}
 function drills(){micOff();E={mode:0,n:0,ok:0};earView();quizNew((LESSONS[L].quiz||[]).map((_,i)=>i))}
 show();drills();
 try{if(sessionStorage.getItem('sm-mic')){sessionStorage.removeItem('sm-mic');E.mode=2;earView();$('earh').scrollIntoView()}}catch(e){}
