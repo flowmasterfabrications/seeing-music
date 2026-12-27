@@ -8,7 +8,7 @@
 <style>
 :root{color-scheme:light dark;--h:0;--bg:light-dark(hsl(var(--h) 62% 88%),hsl(var(--h) 32% 13%));--ink:light-dark(#1c1719,#f6f0f1);--soft:light-dark(#4e4447,#cbbfc2);--panel:light-dark(#fffdfd,hsl(var(--h) 24% 19%));--line:light-dark(#1c171940,#f6f0f140)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 'Familjen Grotesk',system-ui,sans-serif;transition:background 1s;overflow-x:clip}
 main{max-width:760px;margin:auto;padding:calc(22px + env(safe-area-inset-top)) 16px calc(56px + env(safe-area-inset-bottom))}
 h1{font-size:34px;line-height:1.05;margin:0 0 4px}h2{font-size:24px;line-height:1.1;margin:40px 0 12px}p{margin:0}
@@ -32,9 +32,10 @@ button:focus-visible,g:focus-visible{outline:3px solid var(--ink);outline-offset
 <svg id="stage" viewBox="0 0 360 300" role="group" aria-label="Notes. Tap one to hear it."></svg>
 <div id="prog" aria-hidden="true"></div>
 <p id="cap" aria-live="polite"></p>
-<p id="snd" aria-live="polite" style="font-weight:700"></p>
+<div id="snd" aria-live="polite" style="margin-bottom:8px"></div>
 <div id="ask"></div>
 <div class="row"><button id="back">Back</button><button id="play">Play lesson</button><button id="next">Next</button></div>
+<div class="row" style="margin-top:8px"><button id="again">Replay the sound</button></div>
 <div class="row" id="lens"><button data-v="">Lesson view</button><button data-v="keys">Piano</button><button data-v="neck">Guitar</button><button id="voice" aria-pressed="false">Voice</button></div>
 <style>
 ol{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}li{border-bottom:1px solid var(--line)}
@@ -121,14 +122,23 @@ let L=LESSONS.length-1,S=0,on=false,lens='',voice=false,done={},T=[],ctx,bus,bus
 try{done=JSON.parse(localStorage.getItem('sm-done'))||{}}catch(e){}
 const sc=()=>LESSONS[L].scenes[S];
 const later=(f,s)=>T.push(setTimeout(f,s*1000));
-let hush,comp,mic=null;
-function unmute(){try{if(navigator.audioSession)navigator.audioSession.type=mic?'play-and-record':'playback'}catch(e){}
+let hush,comp,mic=null,micWant=false,bad=false;
+/* Phone audio: one context stays open for the whole visit. If the phone interrupts it, any tap or the button in #snd rebuilds it. */
+const live=()=>ctx&&ctx.state==='running';
+function unmute(){const as=navigator.audioSession,w=mic||micWant?'play-and-record':'playback';if(as){try{if(as.type!==w)as.type=w}catch(e){}return}
 if(!hush){const n=4000,b=new Uint8Array(44+n).fill(128),d=new DataView(b.buffer),w=(o,t)=>[...t].forEach((c,i)=>b[o+i]=c.charCodeAt(0));w(0,'RIFF');d.setUint32(4,36+n,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,8000,true);d.setUint32(28,8000,true);d.setUint16(32,1,true);d.setUint16(34,8,true);w(36,'data');d.setUint32(40,n,true);hush=new Audio(URL.createObjectURL(new Blob([b],{type:'audio/wav'})));hush.loop=true;hush.setAttribute('playsinline','')}
 if(hush.paused)hush.play().catch(()=>{})}
-function audio(){unmute();if(!ctx){ctx=new (window.AudioContext||window.webkitAudioContext)();comp=ctx.createDynamicsCompressor();comp.connect(ctx.destination)}if(ctx.state!=='running')ctx.resume().catch(()=>{});if(!bus){bus=ctx.createGain();bus.gain.value=1.9;bus.connect(comp)}
-setTimeout(()=>{$('snd').textContent=ctx.state==='running'?'':'Sound is blocked. Tap any note above to wake it up.'},900)}
+function build(){const c=ctx=new (window.AudioContext||window.webkitAudioContext)();comp=c.createDynamicsCompressor();comp.connect(c.destination);bus=null;c.onstatechange=()=>{if(c!==ctx)return;if(c.state==='running')clearSnd();else if(!document.hidden&&c.state!=='closed')c.resume().catch(()=>{})}}
+function rebuild(){const old=ctx;build();bad=false;if(mic)micWire();try{old&&old.close().catch(()=>{})}catch(e){}}
+function clearSnd(){bad=false;$('snd').textContent=''}
+function blocked(){bad=true;if(on){on=false;stop();show()}const b=document.createElement('button');b.textContent='Turn sound back on';b.style.width='100%';b.onclick=()=>{if(mic){E.free?free():phrase(false);return}on=true;run()};$('snd').replaceChildren(b)}
+function audio(){unmute();if(!ctx)build();if(!live())ctx.resume().catch(()=>{});if(!bus){bus=ctx.createGain();bus.gain.value=1.9;bus.connect(comp)}
+const c=ctx;setTimeout(()=>{if(c===ctx&&!document.hidden){if(live())clearSnd();else blocked()}},1200)}
+async function ready(){audio();for(let i=0;i<20&&!live();i++)await new Promise(r=>setTimeout(r,50));return live()}
+document.addEventListener('click',()=>{if(bad)rebuild();if(ctx&&!live())ctx.resume().catch(()=>{})},true);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(hush)hush.pause();if(on){on=false;stop();show()}}else if(ctx&&!live())ctx.resume().catch(()=>{})});
 function tone(m,at,d,v){const f=440*2**((m-69)/12);[[1,1],[2,.28],[3,.1]].forEach(([k,a])=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+.04+at;o.frequency.value=f*k;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*a,t+.02);g.gain.exponentialRampToValueAtTime(.0005,t+d);o.connect(g);g.connect(bus);o.start(t);o.stop(t+d+.05)})}
-function stop(){if(hush)hush.pause();T.forEach(clearTimeout);T=[];busy++;if(bus){bus.disconnect();bus=null}if(window.speechSynthesis)speechSynthesis.cancel();document.querySelectorAll('.lit').forEach(e=>dim(e))}
+function stop(){T.forEach(clearTimeout);T=[];busy++;if(bus){bus.disconnect();bus=null}if(window.speechSynthesis)speechSynthesis.cancel();document.querySelectorAll('.lit').forEach(e=>dim(e))}
 function dim(e){e.classList.remove('lit');e.firstElementChild.setAttribute('stroke-width',1.5)}
 function light(m,s){document.querySelectorAll(`#stage [data-m="${m}"]`).forEach(e=>{const w=e.firstElementChild;e.classList.add('lit');w.setAttribute('stroke-width',6);later(()=>dim(e),s)});if(!document.querySelector(`#stage [data-m="${m}"]`))document.querySelectorAll(`#stage [data-p="${md(m)}"]`).forEach(e=>{e.classList.add('lit');e.firstElementChild.setAttribute('stroke-width',6);later(()=>dim(e),s)})}
 function sound(){audio();let end=0;(sc().play||[]).forEach(([m,a,d,bg])=>{const ms=[].concat(m);ms.forEach(n=>{tone(n,a/2,d/2+.25,bg?.07:.17/Math.sqrt(ms.length));if(!bg)later(()=>light(n,d/2),a/2)});end=Math.max(end,(a+d)/2)});return end}
@@ -154,14 +164,15 @@ document.querySelectorAll('#stage g').forEach(g=>{const f=()=>{audio();const m=+
 function show(){const l=LESSONS[L],s=sc();$('title').textContent=l.t;$('sub').textContent=l.s;$('cap').textContent=s.say;
 $('prog').innerHTML=l.scenes.map((_,i)=>`<i class="${i<=S?'d':''}"></i>`).join('');$('ask').innerHTML='';
 if(s.ask)s.ask.o.forEach((o,i)=>{const b=document.createElement('button');b.textContent=o;b.onclick=()=>{$('cap').textContent=(i===s.ask.a?'Yes. ':'Not quite. ')+s.ask.why;[...$('ask').children].forEach((c,j)=>c.setAttribute('aria-pressed',j===s.ask.a))};$('ask').append(b)});
-$('play').textContent=on?'Pause':S?'Continue':'Play lesson';$('back').disabled=!S;
+$('play').textContent=on?'Pause':S?'Continue':'Play lesson';$('back').disabled=!S;$('again').hidden=!(s.play&&s.play.length);
 document.querySelectorAll('#lens [data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===lens));draw();
 $('list').innerHTML=LESSONS.map((x,i)=>`<li><button data-l="${i}" aria-pressed="${i===L}">${i+1}. ${x.t}${done[x.t]?' (watched)':''}</button></li>`).join('')+COURSE.slice(LESSONS.length).map((x,i)=>`<li><span class="soft">${LESSONS.length+i+1}. ${x}</span></li>`).join('');
 document.querySelectorAll('#list button').forEach(b=>b.onclick=()=>{stop();on=false;L=+b.dataset.l;S=0;show();drills();scrollTo({top:0})})}
-function run(){stop();show();const me=busy,s=sc(),len=Math.max(sound(),s.say.split(' ').length*.36+1.5);let wait=2,go=()=>{if(--wait||me!==busy)return;if(s.ask){on=false;$('play').textContent='Continue';return}step(1)};
+async function run(){stop();show();const me=busy;if(!await ready()){if(me===busy)blocked();return}if(me!==busy)return;const s=sc(),len=Math.max(sound(),s.say.split(' ').length*.36+1.5);let wait=2,go=()=>{if(--wait||me!==busy)return;if(s.ask){on=false;$('play').textContent='Continue';return}step(1)};
 later(go,len+.6);if(voice&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(s.say);u.lang='en-US';u.rate=.95;u.onend=u.onerror=go;speechSynthesis.speak(u);T.push(setTimeout(()=>{if(me===busy&&wait===1&&!speechSynthesis.speaking)go()},(len+4)*1000))}else go()}
 function step(d){const n=LESSONS[L].scenes.length;if(S+d>=n){on=false;stop();done[LESSONS[L].t]=1;try{localStorage.setItem('sm-done',JSON.stringify(done))}catch(e){}S=0;show();$('earh').scrollIntoView({block:'start'});return}S=Math.max(0,S+d);run()}
 $('play').onclick=()=>{if(mic){micOff();E={mode:2,n:0,ok:0};earView()}if(on){on=false;stop();show()}else{const s=sc(),answered=s.ask&&$('ask').querySelector('[aria-pressed]');on=true;answered?step(1):run()}};
+$('again').onclick=async()=>{if(mic){micOff();E={mode:2,n:0,ok:0};earView()}if(on){run();return}stop();const me=busy;if(await ready()&&me===busy)sound()};
 $('next').onclick=()=>{on=true;step(1)};$('back').onclick=()=>{on=true;step(-1)};
 document.querySelectorAll('#lens [data-v]').forEach(b=>b.onclick=()=>{lens=b.dataset.v;document.querySelectorAll('#lens [data-v]').forEach(c=>c.setAttribute('aria-pressed',c===b));draw()});
 if(window.speechSynthesis)$('voice').onclick=()=>{voice=!voice;$('voice').setAttribute('aria-pressed',voice);if(!voice)speechSynthesis.cancel();if(on)run()};else $('voice').hidden=true;
@@ -206,15 +217,16 @@ for(let k=1;k<=hi;k++){let v=0;for(let i=0;i<1200;i++){const q=x[i]-x[i+k];v+=q*
 let k=0;for(let j=lo;j<hi;j++)if(d[j]<.18){k=j;while(k+1<hi&&d[k+1]<d[k])k++;break}
 if(!k&&d[best]<.2+.025*sens&&best>lo&&best<hi)k=best;if(!k||k>=hi)return [0,rms];
 const a=d[k-1],b=d[k],c=d[k+1],q=a-2*b+c;return [sr/(k+(q?(a-c)/(2*q):0)),rms]}
-async function micOn(){const p=$('cmsg');
+function micWire(){mic.an=ctx.createAnalyser();mic.an.fftSize=4096;mic.src=ctx.createMediaStreamSource(mic.st);mic.src.connect(mic.an)}
+async function micOn(){const p=$('cmsg');micWant=true;unmute();
 try{sessionStorage.setItem('sm-mic','1')}catch(e){}
 let st;try{st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:true}})}
-catch(e){p.textContent=e&&e.name==='NotFoundError'?'I could not find a microphone on this device.':'The microphone is blocked. Close the app fully, open it again and tap Allow. If it does not ask, check Settings, Apps, Safari, Microphone.';return}
+catch(e){micWant=false;unmute();p.textContent=e&&e.name==='NotFoundError'?'I could not find a microphone on this device.':'The microphone is blocked. Close the app fully, open it again and tap Allow. If it does not ask, check Settings, Apps, Safari, Microphone.';return}
 try{sessionStorage.removeItem('sm-mic')}catch(e){}
-if(E.mode!==2||mic){st.getTracks().forEach(t=>t.stop());return}
-mic={st,last:[],seen:0};audio();const an=ctx.createAnalyser();an.fftSize=4096;mic.src=ctx.createMediaStreamSource(st);mic.src.connect(an);mic.buf=new Float32Array(4096);
+if(E.mode!==2||mic){micWant=false;st.getTracks().forEach(t=>t.stop());return}
+mic={st,last:[],seen:0};micWant=false;audio();micWire();mic.buf=new Float32Array(4096);
 E.home=53+Math.floor(Math.random()*8);E.slow=true;E.stage='idle';E.pts=[];
-mic.t=setInterval(()=>{an.getFloatTimeDomainData(mic.buf);hear(...pitch(mic.buf,ctx.sampleRate))},40);earView();phrase(true)}
+mic.t=setInterval(()=>{mic.an.getFloatTimeDomainData(mic.buf);hear(...pitch(mic.buf,ctx.sampleRate))},40);earView();phrase(true)}
 const say=t=>{const e=$('cmsg');if(e&&e.textContent!==t)e.textContent=t};
 const near=(c,s)=>((c-s+6)%12+12)%12-6;
 function phrase(fresh){const g=LESSONS[L].ear.deg,n=g.length;
