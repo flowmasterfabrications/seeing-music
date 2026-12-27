@@ -18,6 +18,7 @@ button:focus-visible,g:focus-visible{outline:3px solid var(--ink);outline-offset
 .soft{color:var(--soft)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style></head><body><main>
+<div id="snd" aria-live="polite" style="margin-bottom:8px"></div>
 <style>
 #stage{display:block;width:100%;max-height:52vh;margin:6px auto}
 #stage text{font-family:inherit;fill:var(--ink);text-anchor:middle;dominant-baseline:central;pointer-events:none}
@@ -28,11 +29,20 @@ button:focus-visible,g:focus-visible{outline:3px solid var(--ink);outline-offset
 #ask{display:grid;gap:8px;margin:0 0 12px}#ask:empty{display:none}
 #lens{margin-top:8px}#lens button{font-size:15px;min-height:44px}
 </style>
-<h1 id="title"></h1><p class="soft" id="sub"></p>
+<style>
+main{padding-bottom:calc(110px + env(safe-area-inset-bottom))!important}
+nav{position:fixed;inset:auto 0 0 0;z-index:5;display:flex;gap:6px;padding:8px 12px calc(8px + env(safe-area-inset-bottom));background:var(--panel);border-top:1px solid var(--line)}nav button{flex:1;padding:8px 4px;border-color:transparent}
+#pads{display:block;width:100%;max-height:56vh;margin:4px auto;touch-action:none;user-select:none;-webkit-user-select:none;overflow:visible}#pads text{text-anchor:middle;dominant-baseline:central;fill:#1c1719;pointer-events:none;font-family:inherit}#pads g{cursor:pointer;-webkit-tap-highlight-color:transparent}
+#pmsg{font-size:22px;line-height:1.3;font-weight:500;min-height:2.6em;text-align:center}
+@keyframes rip{from{transform:scale(.6);opacity:.7}to{transform:scale(1.5);opacity:0}}@keyframes hit{40%{transform:scale(1.14)}}.ripple{animation:rip .65s ease-out both;pointer-events:none}#pads .hit{animation:hit .25s}
+#pbtn button{flex:1 1 40%;min-height:52px}
+</style>
+<section id="t-play"><div class="row" style="margin-bottom:8px"><button id="mjam">Jam</button><button id="mecho">Echo</button></div>
+<svg id="pads" viewBox="0 0 340 340" role="group" aria-label="Note pads"></svg><p id="pmsg" aria-live="polite"></p><div class="row" id="pbtn" style="margin-top:10px"></div></section>
+<section id="t-learn" hidden><h1 id="title"></h1><p class="soft" id="sub"></p>
 <svg id="stage" viewBox="0 0 360 300" role="group" aria-label="Notes. Tap one to hear it."></svg>
 <div id="prog" aria-hidden="true"></div>
 <p id="cap" aria-live="polite"></p>
-<div id="snd" aria-live="polite" style="margin-bottom:8px"></div>
 <div id="ask"></div>
 <div class="row"><button id="back">Back</button><button id="play">Play lesson</button><button id="next">Next</button></div>
 <div class="row" style="margin-top:8px"><button id="again">Replay the sound</button></div>
@@ -48,10 +58,13 @@ li button[aria-pressed=true]{padding-inline:12px}
 #ear .row:last-child button{flex:1 1 40%}
 .drill button.ok{background:var(--ink);color:var(--bg)}.drill button.no{text-decoration:line-through}
 </style>
-<h2 id="earh">Train your ear</h2><div class="drill" id="ear"></div>
-<h2>Closing quiz</h2><div class="drill" id="quiz"></div>
 <h2>Your path</h2><ol id="list"></ol>
-<p class="soft" style="margin-top:14px;font-size:15px">The colors are a chosen map: notes a fifth apart get neighboring hues. No note has a true color.</p>
+<p class="soft" style="margin-top:14px;font-size:15px">The colors are a chosen map: notes a fifth apart get neighboring hues. No note has a true color.</p></section>
+<section id="t-ear" hidden><h1 id="earh" style="margin-bottom:14px">Train your ear</h1><div class="drill" id="ear"></div>
+</section>
+<section id="t-quiz" hidden><h1 style="margin-bottom:14px">Quick questions</h1><div class="drill" id="quiz"></div>
+</section>
+<nav aria-label="Sections"><button id="n-play">Play</button><button id="n-learn">Learn</button><button id="n-ear">Ear</button><button id="n-quiz">Quiz</button></nav>
 </main>
 <script>
 /* Scene fields
@@ -59,7 +72,7 @@ li button[aria-pressed=true]{padding-inline:12px}
  on: lit pitch classes. shape: pitch classes joined as a polygon. pull: [[from,to]] arrows. path: midi notes for view "path".
  play: [midi or [midis], startBeat, beats, 1 if background]; one beat = half a second.
  Lesson fields besides t, s, scenes: ear:{chord:[semitones above home], deg:[semitones above home to train]} and
- quiz:[{q,o:[options],a:correctIndex,why,play?}] (play uses the scene format; options are shuffled on screen).
+ quiz:[{hint,easy,q,o:[options],a:correctIndex,why,play?}] (hint nudges without telling; easy says the answer again as a simple picture) (play uses the scene format; options are shuffled on screen).
  A "hum" scene plays a chord, leaves 5 to 6 silent beats to imagine or hum the note, then plays it.
  ask: {o:[options], a:correctIndex, why:text} pauses the lesson. */
 const COURSE=['Where home lives','Same five notes, two homes','Thirds: the color of a chord','Seven chords from one key','Home, away, return','The 4 and the 7','Following the chords','Sentences and silence','Rhythm as a circle','The smallest move','Modes: one set, seven lights','Blues: the note between','When the floor moves','Symmetry and losing home'];
@@ -83,11 +96,11 @@ const LESSONS=[
 ],
 ear:{chord:[0,4,7],deg:[0,2,4,5,7]},
 quiz:[
-{q:'Over a C chord, why does F lean toward E?',o:['They are only a half step apart, and E belongs to the chord','F is higher, and high notes always fall','F is not in the C major scale'],a:0,why:'Closeness plus a stable neighbor makes the pull. F is in C major, so belonging to the scale is not enough to feel at rest.'},
-{q:'Listen. Is this phrase a question or an answer?',o:['A question','An answer'],a:0,play:[[[48,55],0,8,1],[60,0,1],[64,1,1],[67,2,1],[62,3,4]],why:'A question. It ends on 2, a step away from home.'},
-{q:'You hold F. Which chord turns it into home?',o:['F chord','C chord','G chord'],a:0,why:'In the F chord, F is the root. The note stays, the floor moves.'},
-{q:'Move the idea to a new key. In G major, which note is the 4?',o:['C','D','B'],a:0,why:'Count G, A, B, C. The note that was home in C major is now the tense one.'},
-{q:'Which two notes stand just outside C major pentatonic when you arrange C major by fifths?',o:['F and B','D and A','E and G'],a:0,why:'F and B are the edges of the row: the 4 and the 7, the two notes with the strongest lean.'}
+{hint:'Picture the clock. How far apart are E and F, and which of them is inside C E G?',easy:'F is standing right beside a comfortable chair. The chair is E.',q:'Over a C chord, why does F lean toward E?',o:['They are only a half step apart, and E belongs to the chord','F is higher, and high notes always fall','F is not in the C major scale'],a:0,why:'Closeness plus a stable neighbor makes the pull. F is in C major, so belonging to the scale is not enough to feel at rest.'},
+{hint:'Did it come home at the end, or stop one step outside the door?',easy:'Ending on 1 closes the door. Ending anywhere else leaves it open.',q:'Listen. Is this phrase a question or an answer?',o:['A question','An answer'],a:0,play:[[[48,55],0,8,1],[60,0,1],[64,1,1],[67,2,1],[62,3,4]],why:'A question. It ends on 2, a step away from home.'},
+{hint:'Look for the chord that is named after the note you are holding.',easy:'A chord is a floor. A note rests best on the floor with its own name.',q:'You hold F. Which chord turns it into home?',o:['F chord','C chord','G chord'],a:0,why:'In the F chord, F is the root. The note stays, the floor moves.'},
+{hint:'Count four notes up, with G as number one.',easy:'Numbers are just steps from home. New home, new count.',q:'Move the idea to a new key. In G major, which note is the 4?',o:['C','D','B'],a:0,why:'Count G, A, B, C. The note that was home in C major is now the tense one.'},
+{hint:'The row is F, C, G, D, A, E, B. Remove the five in the middle.',easy:'The five middle notes are friends. The two on the ends are the spicy ones.',q:'Which two notes stand just outside C major pentatonic when you arrange C major by fifths?',o:['F and B','D and A','E and G'],a:0,why:'F and B are the edges of the row: the 4 and the 7, the two notes with the strongest lean.'}
 ]},
 {t:'Same five notes, two homes',s:'How one set of notes can sound bright or dark',scenes:[
 {say:'Last time, one held note changed its meaning when the floor moved. Today we keep five notes still, and move the floor under all of them.',view:'clock',on:[0,2,4,7,9],shape:[0,2,4,7,9],play:[[48,0,10,1],[60,0,1],[62,1,1],[64,2,1],[67,3,1],[69,4,4]]},
@@ -107,11 +120,11 @@ quiz:[
 ],
 ear:{chord:[0,3,7],deg:[0,3,5,7,10]},
 quiz:[
-{q:'Listen. This phrase uses only notes from C D E G A. Which home is underneath?',o:['C, the brighter home','A, the darker home'],a:0,play:[[[48,55,64],0,9,1],[62,1,1],[64,2,1],[67,3,1],[64,4,5]],why:'C. The low note is C, with E four small steps above it in the chord: the wide, bright 3rd.'},
-{q:'The floor is A, and the phrase starts on 1. Which number does it end on?',o:['♭3','1','5'],a:0,play:[[[45,52],0,9,1],[57,0,2],[64,2,1],[62,3,1],[60,4,5]],why:'It ends on C, the ♭3 of A. That note belongs to the A minor chord, so it feels settled, but it is not all the way home.'},
-{q:'F major pentatonic is F G A C D. Which scale has exactly the same notes?',o:['D minor pentatonic','G minor pentatonic','A minor pentatonic'],a:0,why:'Go down three small steps from F: E, E♭, D. From D the same notes read 1, ♭3, 4, 5, ♭7.'},
-{q:'C major and A minor pentatonic share all five notes. Why do they feel different?',o:['Each note sits at a new distance from home','One of the notes is quietly lowered in A minor','The minor one has to be played lower down'],a:0,why:'No note changes. The ear measures everything from the floor, so new distances give the same notes new roles.'},
-{q:'From lesson one: over a D major chord, which note is the tense 4, and where does it lean?',o:['G, leaning down to F♯','A, leaning down to G','E, leaning up to F♯'],a:0,why:'Count D, E, F♯, G. The 4 is a half step above the 3, and the 3 belongs to the chord, so G wants to fall to F♯.'}
+{hint:'Ignore the melody. Listen to the lowest sound. Is it bright or dark?',easy:'The lowest note tells you whose house you are in.',q:'Listen. This phrase uses only notes from C D E G A. Which home is underneath?',o:['C, the brighter home','A, the darker home'],a:0,play:[[[48,55,64],0,9,1],[62,1,1],[64,2,1],[67,3,1],[64,4,5]],why:'C. The low note is C, with E four small steps above it in the chord: the wide, bright 3rd.'},
+{hint:'The melody ends just a little above where it began. How far is a little?',easy:'1 to flat 3 is a short, dark step up. 1 to 5 is a big leap.',q:'The floor is A, and the phrase starts on 1. Which number does it end on?',o:['♭3','1','5'],a:0,play:[[[45,52],0,9,1],[57,0,2],[64,2,1],[62,3,1],[60,4,5]],why:'It ends on C, the ♭3 of A. That note belongs to the A minor chord, so it feels settled, but it is not all the way home.'},
+{hint:'From the major home, go down three small steps.',easy:'Every bright scale has a dark twin living three small steps below it.',q:'F major pentatonic is F G A C D. Which scale has exactly the same notes?',o:['D minor pentatonic','G minor pentatonic','A minor pentatonic'],a:0,why:'Go down three small steps from F: E, E♭, D. From D the same notes read 1, ♭3, 4, 5, ♭7.'},
+{hint:'The notes are the same five. So what else could have changed?',easy:'Same furniture, different doorway. The room looks new from there.',q:'C major and A minor pentatonic share all five notes. Why do they feel different?',o:['Each note sits at a new distance from home','One of the notes is quietly lowered in A minor','The minor one has to be played lower down'],a:0,why:'No note changes. The ear measures everything from the floor, so new distances give the same notes new roles.'},
+{hint:'Count D, E, F sharp, and one more. That one is the 4.',easy:'4 always leans down onto its neighbor, 3.',q:'From lesson one: over a D major chord, which note is the tense 4, and where does it lean?',o:['G, leaning down to F♯','A, leaning down to G','E, leaning up to F♯'],a:0,why:'Count D, E, F♯, G. The 4 is a half step above the 3, and the 3 belongs to the chord, so G wants to fall to F♯.'}
 ]},
 /*NEXT-LESSON*/
 ];
@@ -122,7 +135,7 @@ let L=LESSONS.length-1,S=0,on=false,lens='',voice=false,done={},T=[],ctx,bus,bus
 try{done=JSON.parse(localStorage.getItem('sm-done'))||{}}catch(e){}
 const sc=()=>LESSONS[L].scenes[S];
 const later=(f,s)=>T.push(setTimeout(f,s*1000));
-let hush,comp,mic=null,micWant=false,bad=false;
+let G={},hush,comp,mic=null,micWant=false,bad=false;
 /* Phone audio: one context stays open for the whole visit. If the phone interrupts it, any tap or the button in #snd rebuilds it. */
 const live=()=>ctx&&ctx.state==='running';
 function unmute(){const as=navigator.audioSession,w=mic||micWant?'play-and-record':'playback';if(as){try{if(as.type!==w)as.type=w}catch(e){}return}
@@ -131,14 +144,14 @@ if(hush.paused)hush.play().catch(()=>{})}
 function build(){const c=ctx=new (window.AudioContext||window.webkitAudioContext)();comp=c.createDynamicsCompressor();comp.connect(c.destination);bus=null;c.onstatechange=()=>{if(c!==ctx)return;if(c.state==='running')clearSnd();else if(!document.hidden&&c.state!=='closed')c.resume().catch(()=>{})}}
 function rebuild(){const old=ctx;build();bad=false;if(mic)micWire();try{old&&old.close().catch(()=>{})}catch(e){}}
 function clearSnd(){bad=false;$('snd').textContent=''}
-function blocked(){bad=true;if(on){on=false;stop();show()}const b=document.createElement('button');b.textContent='Turn sound back on';b.style.width='100%';b.onclick=()=>{if(mic){E.free?free():phrase(false);return}on=true;run()};$('snd').replaceChildren(b)}
+function blocked(){bad=true;if(on){on=false;stop();show()}const b=document.createElement('button');b.textContent='Turn sound back on';b.style.width='100%';b.onclick=()=>{if(!$('t-play').hidden){P.mode==='jam'?jam():sayMel();return}if(mic){E.free?free():phrase(false);return}if($('t-learn').hidden){clearSnd();return}on=true;run()};$('snd').replaceChildren(b)}
 function audio(){unmute();if(!ctx)build();if(!live())ctx.resume().catch(()=>{});if(!bus){bus=ctx.createGain();bus.gain.value=1.9;bus.connect(comp)}
 const c=ctx;setTimeout(()=>{if(c===ctx&&!document.hidden){if(live())clearSnd();else blocked()}},1200)}
 async function ready(){audio();for(let i=0;i<20&&!live();i++)await new Promise(r=>setTimeout(r,50));return live()}
 document.addEventListener('click',()=>{if(bad)rebuild();if(ctx&&!live())ctx.resume().catch(()=>{})},true);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){if(hush)hush.pause();if(on){on=false;stop();show()}}else if(ctx&&!live())ctx.resume().catch(()=>{})});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(hush)hush.pause();if(on){on=false;stop();show()}if(G.on){stop();P.lit=[];pads();buttons()}}else if(ctx&&!live())ctx.resume().catch(()=>{})});
 function tone(m,at,d,v){const f=440*2**((m-69)/12);[[1,1],[2,.28],[3,.1]].forEach(([k,a])=>{const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+.04+at;o.frequency.value=f*k;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v*a,t+.02);g.gain.exponentialRampToValueAtTime(.0005,t+d);o.connect(g);g.connect(bus);o.start(t);o.stop(t+d+.05)})}
-function stop(){T.forEach(clearTimeout);T=[];busy++;if(bus){bus.disconnect();bus=null}if(window.speechSynthesis)speechSynthesis.cancel();document.querySelectorAll('.lit').forEach(e=>dim(e))}
+function stop(){clearInterval(G.t);G.on=false;T.forEach(clearTimeout);T=[];busy++;if(bus){bus.disconnect();bus=null}if(window.speechSynthesis)speechSynthesis.cancel();document.querySelectorAll('.lit').forEach(e=>dim(e))}
 function dim(e){e.classList.remove('lit');e.firstElementChild.setAttribute('stroke-width',1.5)}
 function light(m,s){document.querySelectorAll(`#stage [data-m="${m}"]`).forEach(e=>{const w=e.firstElementChild;e.classList.add('lit');w.setAttribute('stroke-width',6);later(()=>dim(e),s)});if(!document.querySelector(`#stage [data-m="${m}"]`))document.querySelectorAll(`#stage [data-p="${md(m)}"]`).forEach(e=>{e.classList.add('lit');e.firstElementChild.setAttribute('stroke-width',6);later(()=>dim(e),s)})}
 function sound(){audio();let end=0;(sc().play||[]).forEach(([m,a,d,bg])=>{const ms=[].concat(m);ms.forEach(n=>{tone(n,a/2,d/2+.25,bg?.07:.17/Math.sqrt(ms.length));if(!bg)later(()=>light(n,d/2),a/2)});end=Math.max(end,(a+d)/2)});return end}
@@ -170,7 +183,7 @@ $('list').innerHTML=LESSONS.map((x,i)=>`<li><button data-l="${i}" aria-pressed="
 document.querySelectorAll('#list button').forEach(b=>b.onclick=()=>{stop();on=false;L=+b.dataset.l;S=0;show();drills();scrollTo({top:0})})}
 async function run(){stop();show();const me=busy;if(!await ready()){if(me===busy)blocked();return}if(me!==busy)return;const s=sc(),len=Math.max(sound(),s.say.split(' ').length*.36+1.5);let wait=2,go=()=>{if(--wait||me!==busy)return;if(s.ask){on=false;$('play').textContent='Continue';return}step(1)};
 later(go,len+.6);if(voice&&window.speechSynthesis){const u=new SpeechSynthesisUtterance(s.say);u.lang='en-US';u.rate=.95;u.onend=u.onerror=go;speechSynthesis.speak(u);T.push(setTimeout(()=>{if(me===busy&&wait===1&&!speechSynthesis.speaking)go()},(len+4)*1000))}else go()}
-function step(d){const n=LESSONS[L].scenes.length;if(S+d>=n){on=false;stop();done[LESSONS[L].t]=1;try{localStorage.setItem('sm-done',JSON.stringify(done))}catch(e){}S=0;show();$('earh').scrollIntoView({block:'start'});return}S=Math.max(0,S+d);run()}
+function step(d){const n=LESSONS[L].scenes.length;if(S+d>=n){on=false;stop();done[LESSONS[L].t]=1;try{localStorage.setItem('sm-done',JSON.stringify(done))}catch(e){}S=0;show();tab('ear');return}S=Math.max(0,S+d);run()}
 $('play').onclick=()=>{if(mic){micOff();E={mode:2,n:0,ok:0};earView()}if(on){on=false;stop();show()}else{const s=sc(),answered=s.ask&&$('ask').querySelector('[aria-pressed]');on=true;answered?step(1):run()}};
 $('again').onclick=async()=>{if(mic){micOff();E={mode:2,n:0,ok:0};earView()}if(on){run();return}stop();const me=busy;if(await ready()&&me===busy)sound()};
 $('next').onclick=()=>{on=true;step(1)};$('back').onclick=()=>{on=true;step(-1)};
@@ -182,30 +195,39 @@ const el=(t,x,f)=>{const e=document.createElement(t);e.textContent=x;if(f)e.oncl
 const quiet=()=>{const w=on;on=false;stop();if(w)show();audio()};
 const seq=p=>p.forEach(([m,a,d,bg])=>[].concat(m).forEach(n=>{tone(n,a/2,d/2+.25,bg?.08:.18);if(!bg)later(()=>light(n,d/2),a/2)}));
 const chord=()=>LESSONS[L].ear.chord.map(i=>E.home+i);
-function pick(){const g=LESSONS[L].ear.deg,w=g.map(d=>{const s=stats[d]||[0,0];return d===E.d?.15:1+2*(1-(s[0]+1)/(s[1]+2))});let x=Math.random()*w.reduce((a,b)=>a+b);E.d=g[w.findIndex(v=>(x-=v)<0)]??g[0];E.home=53+Math.floor(Math.random()*8);E.done=false;E.msg=''}
+const pool=()=>[0,7,4,3,9,2,5,10,11,8,6,1].filter(d=>LESSONS[L].ear.deg.includes(d)).slice(0,Math.max(2,stats.k||2)).sort((a,b)=>a-b);
+function pick(){const g=pool(),w=g.map(d=>{const s=stats[d]||[0,0];return d===E.d?.15:1+2*(1-(s[0]+1)/(s[1]+2))});let x=Math.random()*w.reduce((a,b)=>a+b);E.d=g[w.findIndex(v=>(x-=v)<0)]??g[0];E.home=53+Math.floor(Math.random()*8);E.done=false;E.msg='';E.x=[]}
 const cue=()=>{quiet();seq(E.mode?[[E.home-12,0,5,1],[chord(),0,4,1]]:[[E.home-12,0,9,1],[chord(),0,3,1],[E.home+E.d,4,4,1]])};
 function earView(){const b=$('ear'),l=LESSONS[L].ear;b.textContent='';if(!l)return;
 const tabs=el('div','');tabs.className='row';['Name the note','Hum the note','Sing with coach'].forEach((t,i)=>{const x=el('button',t,()=>{micOff();E={mode:i,n:0,ok:0};stop();earView()});x.setAttribute('aria-pressed',E.mode===i);tabs.append(x)});b.append(tabs);
 const p=el('p','');p.className='big';p.setAttribute('aria-live','polite');b.append(p);const o=el('div','');o.className='opts';
 if(E.mode===2){coach(b,p);return}
-if(E.d===undefined){p.textContent=E.mode?'You hear home. Hum or imagine the number you are given, then check it against the real note.':'You hear a home chord, then one note. Say which number it is. The key changes every time, so listen to the feeling, not the pitch.';b.append(el('button','Start 6 rounds',()=>{pick();cue();earView()}));return}
+if(E.d===undefined){p.textContent=E.mode?'You hear home. Hum or imagine the number you are given, then check it against the real note.':'You hear a home chord, then one note. Say which number it is. The key changes every time, so listen to the feeling, not the pitch. It starts with two choices and grows when you are ready.';b.append(el('button','Start 6 rounds',()=>{pick();cue();earView()}));return}
 if(E.n>=6&&!E.done){p.textContent=`${E.ok} of 6. ${E.ok>4?'Your ear is locking on.':'That is how it starts. The ones you miss will come up more often.'}`;b.append(el('button','Go again',()=>{E={mode:E.mode,n:0,ok:0};pick();cue();earView()}));return}
 const score=k=>{E.done=true;E.n++;if(k)E.ok++;const s=stats[E.d]=stats[E.d]||[0,0];s[1]++;if(k)s[0]++;try{localStorage.setItem('sm-ear',JSON.stringify(stats))}catch(e){}};
 const next=()=>{if(E.n<6){pick();cue()}else E.done=false;earView()};
-if(!E.mode){p.textContent=E.done?E.msg:`Round ${E.n+1} of 6. Which number did you hear?`;
-l.deg.forEach(d=>{const x=el('button',D[d],()=>{if(E.done)return;score(d===E.d);E.g=d;E.msg=(d===E.d?'Yes, ':'It was ')+D[E.d]+': '+FEEL[E.d]+'.';quiet();seq([[E.home-12,0,7,1],[E.home+E.d,0,3,1],[E.home,3,4,1]]);earView()});if(E.done&&d===E.d)x.className='ok';else if(E.done&&d===E.g)x.className='no';o.append(x)});b.append(o)}
+if(!E.mode){p.textContent=E.done||E.x.length?E.msg:`Round ${E.n+1} of 6. Which number did you hear?`;
+pool().forEach(d=>{const x=el('button',D[d],()=>{if(E.done||E.x.includes(d))return;const hitIt=d===E.d,first=!E.x.length;quiet();
+if(!hitIt&&first&&pool().length>2){E.x.push(d);E.msg=`Not quite. The real one is ${E.d>d?'higher':'lower'}. Listen: yours, then the real one.`;seq([[E.home-12,0,7,1],[E.home+d,0,2,1],[E.home+E.d,3,4,1]]);earView();return}
+E.run=hitIt&&first?(E.run||0)+1:0;const top=LESSONS[L].ear.deg.length;let more='';if(E.run>1&&(stats.k||2)<top){stats.k=Math.max(2,stats.k||2)+1;E.run=0;more=' You are ready for one more note.'}else if(!hitIt)stats.k=Math.max(2,Math.min(top,stats.k||2)-1);
+score(hitIt&&first);E.g=d;E.msg=(hitIt?'Yes, ':'It was ')+D[E.d]+': '+FEEL[E.d]+'.'+more;seq([[E.home-12,0,7,1],[E.home+E.d,0,3,1],[E.home,3,4,1]]);earView()});
+if(E.done&&d===E.d)x.className='ok';else if(E.x.includes(d)||(E.done&&d===E.g))x.className='no';o.append(x)});b.append(o)}
 else if(E.done){p.textContent=`${D[E.d]} is ${FEEL[E.d]}. How close were you?`;[['I had it',1],['I was off',0]].forEach(([t,k])=>o.append(el('button',t,()=>{score(k);next()})));b.append(o)}
 else p.textContent=`Round ${E.n+1} of 6. From home, hum ${D[E.d]}.`;
 const r=el('div','');r.className='row';r.append(el('button','Hear again',()=>{E.mode&&E.done?(quiet(),seq([[E.home-12,0,5,1],[E.home+E.d,0,5,1]])):cue()}));
 if(!E.mode&&E.done)r.append(el('button',E.n<6?'Next note':'See score',next));
 if(E.mode&&!E.done)r.append(el('button','Check my note',()=>{E.done=true;quiet();seq([[E.home-12,0,5,1],[E.home+E.d,0,5,1]]);earView()}));b.append(r)}
-function quizNew(ids){Q={ids,i:0,ok:0,miss:[],g:null};order();quizView()}
+function quizNew(ids){Q={ids,i:0,ok:0,miss:[],g:null,x:[],nudge:false,easy:false};order();quizView()}
 function order(){const q=LESSONS[L].quiz[Q.ids[Q.i]];if(q)Q.o=q.o.map((_,i)=>[Math.random(),i]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])}
 function quizView(){const b=$('quiz'),z=LESSONS[L].quiz;b.textContent='';if(!z)return;const p=el('p','');p.className='big';p.setAttribute('aria-live','polite');b.append(p);
-if(Q.i>=Q.ids.length){p.textContent=`${Q.ok} of ${Q.ids.length} right. ${Q.miss.length?'Try the missed ones once more to make them stick.':'You have this one.'}`;const m=Q.miss;b.append(el('button',m.length?'Retry the missed ones':'Take it again',()=>quizNew(m.length?m:z.map((_,i)=>i))));return}
+if(Q.i>=Q.ids.length){p.textContent=`${Q.ok} of ${Q.ids.length} on your own. ${Q.miss.length?'The ones you needed help with are worth one more look.':'You have this one.'}`;const m=Q.miss;b.append(el('button',m.length?'Revisit those':'Take it again',()=>quizNew(m.length?m:z.map((_,i)=>i))));return}
 const q=z[Q.ids[Q.i]];p.textContent=`${Q.i+1}. ${q.q}`;if(q.play)b.append(el('button','Play the sound',()=>{quiet();seq(q.play)}));
-const o=el('div','');o.className='opts';Q.o.forEach(i=>{const x=el('button',q.o[i],()=>{if(Q.g!==null)return;Q.g=i;if(i===q.a)Q.ok++;else Q.miss.push(Q.ids[Q.i]);quizView()});if(Q.g!==null&&i===q.a)x.className='ok';else if(Q.g===i)x.className='no';o.append(x)});b.append(o);
-if(Q.g!==null){b.append(el('p',(Q.g===q.a?'Yes. ':'Not quite. ')+q.why),el('button',Q.i+1<Q.ids.length?'Next question':'See score',()=>{Q.i++;Q.g=null;order();quizView()}))}}
+const o=el('div','');o.className='opts';const gone=()=>Q.o.filter(i=>!Q.x.includes(i)),end=()=>{Q.g=1;if(Q.x.length)Q.miss.push(Q.ids[Q.i]);else Q.ok++;quizView()};
+Q.o.forEach(i=>{const x=el('button',q.o[i],()=>{if(Q.g!==null||Q.x.includes(i))return;if(i===q.a){Q.say='Yes. ';end();return}Q.x.push(i);Q.nudge=true;if(gone().length<2){Q.say='It was the other one. ';end()}else quizView()});if(Q.g!==null&&i===q.a)x.className='ok';else if(Q.x.includes(i))x.className='no';o.append(x)});b.append(o);
+if(Q.g===null){if(Q.nudge)b.append(el('p',(Q.x.length?'Not that one. ':'')+(q.hint||'Rule one out, then trust your ear.')));
+else b.append(el('button','Help me with this',()=>{Q.nudge=true;const w=gone().filter(i=>i!==q.a);if(w.length>1)Q.x.push(w[0]);quizView()}))}
+else{b.append(el('p',Q.say+q.why));if(q.easy){if(Q.easy)b.append(el('p','Simply: '+q.easy));else b.append(el('button','Say it simpler',()=>{Q.easy=true;quizView()}))}
+b.append(el('button',Q.i+1<Q.ids.length?'Next question':'Finish',()=>{Q.i++;Q.g=null;Q.x=[];Q.nudge=Q.easy=false;order();quizView()}))}}
 function micOff(){if(mic){clearInterval(mic.t);mic.st.getTracks().forEach(t=>t.stop());mic.src.disconnect();mic=null;unmute()}}
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&mic){micOff();E={mode:2,n:0,ok:0};stop();earView()}});
 /* YIN pitch detection: returns [Hz or 0, loudness]. Higher sensitivity accepts quieter, breathier sound. */
@@ -281,7 +303,52 @@ const a=el('button',E.slow?'Speed: slow':'Speed: faster',()=>{E.slow=!E.slow;a.t
 r.append(el('button','Mic off',()=>{micOff();stop();E={mode:2,n:0,ok:0};earView()}));b.append(r);plot()}
 function drills(){micOff();E={mode:0,n:0,ok:0};earView();quizNew((LESSONS[L].quiz||[]).map((_,i)=>i))}
 show();drills();
-try{if(sessionStorage.getItem('sm-mic')){sessionStorage.removeItem('sm-mic');E.mode=2;earView();$('earh').scrollIntoView()}}catch(e){}
+/* PLAY TAB. Jam: a chord loop with note pads that glow when they belong to the chord. Echo: copy a melody by ear; length and notes adapt. */
+const LOOP=[[0,[0,4,7],'C'],[9,[9,0,4],'A minor'],[5,[5,9,0],'F'],[7,[7,11,2],'G']];
+const STEPS=[[[0,7],2],[[0,7],3],[[0,4,7],3],[[0,2,4],3],[[0,2,4,7],3],[[0,2,4,7],4],[[0,2,4,7,9],4],[[0,2,4,5,7],4],[[0,2,4,5,7,9],5],[[0,2,4,5,7,9,11],5]];
+let P={mode:'jam',spice:false,lv:0,run:0,mel:null,i:0,help:1,open:false,lit:[]};try{P.lv=Math.min(9,+localStorage.getItem('sm-echo')||0)}catch(e){}
+const padM=d=>60+d,pool2=()=>P.mode==='jam'?(P.spice?[0,2,4,5,7,9,11]:[0,2,4,7,9]):STEPS[P.lv][0];
+const tell=t=>{$('pmsg').textContent=t};
+function pads(){const g=pool2(),tight=g.some(d=>g.includes((d+1)%12)),r=tight?30:46;
+let h='<circle cx="170" cy="170" r="118" fill="none" stroke="var(--ink)" stroke-opacity=".25" stroke-width="2"/>';
+g.forEach(d=>{const a=(d*30-90)*Math.PI/180,x=170+118*Math.cos(a),y=170+118*Math.sin(a);h+=`<g data-d="${d}" tabindex="0" role="button" aria-label="${N[d]}" style="transform-origin:${x}px ${y}px"><circle cx="${x}" cy="${y}" r="${r}" fill="${col(d)}" stroke="var(--ink)" stroke-width="${P.lit.includes(d)?6:1.5}"/><text x="${x}" y="${y-(tight?5:7)}" font-size="${tight?18:24}" font-weight="700">${N[d]}</text><text x="${x}" y="${y+(tight?13:17)}" font-size="${tight?13:16}">${D[d]}</text></g>`});
+$('pads').innerHTML=h+'<g id="rip"></g>';document.querySelectorAll('#pads g[data-d]').forEach(e=>{const d=+e.dataset.d;e.onpointerdown=v=>{v.preventDefault();hit(d)};e.onkeydown=v=>{if(v.key==='Enter'||v.key===' '){v.preventDefault();hit(d)}}})}
+function pop(d,big){const e=document.querySelector(`#pads g[data-d="${d}"]`);if(!e)return;const c=e.firstElementChild,x=c.getAttribute('cx'),y=c.getAttribute('cy'),n=document.createElementNS('http://www.w3.org/2000/svg','circle');n.setAttribute('cx',x);n.setAttribute('cy',y);n.setAttribute('r',big?70:52);n.setAttribute('fill',col(d));n.setAttribute('class','ripple');n.style.transformOrigin=`${x}px ${y}px`;$('rip').append(n);setTimeout(()=>n.remove(),700);e.classList.remove('hit');void e.getBoundingClientRect();e.classList.add('hit')}
+function hit(d){audio();tone(padM(d),0,1.1,.24);pop(d,P.lit.includes(d));if(P.mode==='jam'){if(!G.on)tell('Now start the beat and play along.');return}
+if(!P.open)return;if(d===P.mel[P.i]){P.i++;if(P.i===P.mel.length)won();else tell(`${P.i} of ${P.mel.length}`);return}
+P.open=false;const want=P.mel[P.i];P.help=Math.min(2,P.help+1);P.run=0;
+tell(want>d?'Close. The real one is higher. Yours, then the real one.':'Close. The real one is lower. Yours, then the real one.');
+later(()=>{tone(padM(d),0,.6,.2);pop(d)},.7);later(()=>{tone(padM(want),0,.9,.24);pop(want,1)},1.4);later(sayMel,2.8)}
+function noise(at,d,v,hp){const n=ctx.createBufferSource(),b=ctx.createBuffer(1,ctx.sampleRate*d,ctx.sampleRate),x=b.getChannelData(0);for(let i=0;i<x.length;i++)x[i]=(Math.random()*2-1)*(1-i/x.length)**3;n.buffer=b;const f=ctx.createBiquadFilter(),g=ctx.createGain();f.type='highpass';f.frequency.value=hp;g.gain.value=v;n.connect(f);f.connect(g);g.connect(bus);n.start(ctx.currentTime+.04+at)}
+function kick(at){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime+.04+at;o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(48,t+.12);g.gain.setValueAtTime(.4,t);g.gain.exponentialRampToValueAtTime(.001,t+.25);o.connect(g);g.connect(bus);o.start(t);o.stop(t+.3)}
+const EI=.33;
+function beat(k,at){const c=LOOP[(k>>3)%4],s=k%8;if(s===0||s===5)kick(at);if(s===2||s===6)noise(at,.14,.12,1500);if(s%2)noise(at,.05,.05,6000);
+if(s===0||s===3||s===6)tone(36+(c[0]>7?c[0]-12:c[0])+(s===6?7:0),at,.5,.2);if(s===0)c[1].forEach(d=>tone(48+d,at,2.4,.05));if(s===3||s===6)c[1].forEach(d=>tone(60+d,at,.22,.035))}
+async function jam(){stop();const me=busy;if(!await ready()||me!==busy)return;G.on=true;G.k=0;G.at=ctx.currentTime+.1;const c=ctx;
+const tick=()=>{if(c!==ctx||!bus)return;if(G.at<ctx.currentTime-.5)G.at=ctx.currentTime+.05;while(G.at<ctx.currentTime+.35){const off=Math.max(0,G.at-ctx.currentTime),k=G.k;beat(k,off);if(k%8===0){later(()=>{const l=LOOP[(k>>3)%4];P.lit=l[1];document.documentElement.style.setProperty('--h',hue(l[0]));pads();tell(`${l[2]} chord. The glowing notes are home right now.`)},off)}G.k++;G.at+=EI}};
+G.t=setInterval(tick,90);tick();buttons()}
+function mel(){const [g,n]=STEPS[P.lv],m=[0];while(m.length<n){const d=g[Math.floor(Math.random()*g.length)];if(d!==m[m.length-1])m.push(d)}P.mel=m}
+async function sayMel(){stop();const me=busy;P.open=false;P.i=0;P.lit=[];pads();if(!await ready()||me!==busy)return;tell(P.help===2?'Watch and listen.':P.help===1?'Listen. The first note lights up.':'Just listen.');
+tone(48,0,P.mel.length*.55+1,.07);P.mel.forEach((d,i)=>{tone(padM(d),.4+i*.55,.6,.22);if(P.help===2||(P.help===1&&i===0))later(()=>pop(d),.4+i*.55)});
+later(()=>{P.open=true;P.i=0;tell('Your turn. It starts on C.')},.4+P.mel.length*.55)}
+function echo(){P.mel||mel();sayMel();buttons()}
+function setLv(n){P.lv=Math.max(0,Math.min(9,n));try{localStorage.setItem('sm-echo',P.lv)}catch(e){}}
+const IDEA={0:'You came back to 1. That is what home feels like.',2:'You ended on 2: one step out, still asking.',4:'You ended on 3: the bright one.',5:'You ended on 4: it wants to lean down to 3.',7:'You ended on 5: open, like a doorway.',9:'You ended on 6: warm, a little wistful.',11:'You ended on 7: hanging just under home.'};
+function won(){P.open=false;const clean=P.help===0,m=P.mel;let up='';
+if(P.help===2)setLv(P.lv-1);else if(clean||P.lv<2){P.run++;if(P.run>1){setLv(P.lv+1);P.run=0;up=' Next one grows.'}}
+tell('Yes! '+IDEA[m[m.length-1]]+up);
+m.forEach((d,i)=>{const t=.7+i*EI;tone(padM(d),t,.5,.2);later(()=>pop(d,1),t)});for(let k=0;k<8;k++)beat(k,.7+k*EI);
+P.help=P.help===2?1:0;later(()=>{mel();sayMel()},4.4)}
+function buttons(){const b=$('pbtn');b.textContent='';const add=(t,f,p)=>{const x=el('button',t,f);if(p!==undefined)x.setAttribute('aria-pressed',p);b.append(x)};
+$('mjam').setAttribute('aria-pressed',P.mode==='jam');$('mecho').setAttribute('aria-pressed',P.mode==='echo');
+if(P.mode==='jam'){add(G.on?'Stop the beat':'Start the beat',()=>{if(G.on){stop();P.lit=[];pads();buttons();tell('Tap any note. They all fit.')}else jam()});add('Add 4 and 7',()=>{P.spice=!P.spice;pads();buttons();tell(P.spice?'F and B pull hard. Land them on a glowing note.':'Back to five notes that always fit.')},P.spice)}
+else{add('Hear it again',sayMel);add('Show me',()=>{P.help=2;sayMel()});add('Easier',()=>{setLv(P.lv-1);P.run=0;P.help=1;mel();sayMel()});add('Harder',()=>{setLv(P.lv+1);P.run=0;P.help=0;mel();sayMel()})}}
+function mode(m){stop();P.mode=m;P.lit=[];pads();if(m==='echo')echo();else{buttons();tell('Tap any note. They all fit.')}}
+$('mjam').onclick=()=>mode('jam');$('mecho').onclick=()=>mode('echo');
+function tab(t,keep){if(!keep){on=false;stop();micOff();P.open=false;P.lit=[]}['play','learn','ear','quiz'].forEach(x=>{$('t-'+x).hidden=x!==t;$('n-'+x).setAttribute('aria-pressed',x===t)});if(!keep){if(t==='play')mode(P.mode==='echo'?'echo':'jam');else show();if(t==='ear'){E={mode:E.mode||0,n:0,ok:0};earView()}}scrollTo(0,0)}
+['play','learn','ear','quiz'].forEach(x=>$('n-'+x).onclick=()=>tab(x));
+tab('play');
+try{if(sessionStorage.getItem('sm-mic')){sessionStorage.removeItem('sm-mic');tab('ear');E.mode=2;earView()}}catch(e){}
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
