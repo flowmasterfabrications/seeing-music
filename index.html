@@ -44,6 +44,7 @@ li button[aria-pressed=true]{padding-inline:12px}
 <style>
 .drill{background:var(--panel);border-radius:14px;padding:16px;display:grid;gap:12px}.drill button{background:var(--bg)}.drill button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .drill .big{font-size:20px;line-height:1.35;min-height:2.7em}.drill .opts{display:grid;gap:8px}#ear .opts{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
+#ear .row:last-child button{flex:1 1 40%}
 .drill button.ok{background:var(--ink);color:var(--bg)}.drill button.no{text-decoration:line-through}
 </style>
 <h2 id="earh">Train your ear</h2><div class="drill" id="ear"></div>
@@ -86,6 +87,30 @@ quiz:[
 {q:'You hold F. Which chord turns it into home?',o:['F chord','C chord','G chord'],a:0,why:'In the F chord, F is the root. The note stays, the floor moves.'},
 {q:'Move the idea to a new key. In G major, which note is the 4?',o:['C','D','B'],a:0,why:'Count G, A, B, C. The note that was home in C major is now the tense one.'},
 {q:'Which two notes stand just outside C major pentatonic when you arrange C major by fifths?',o:['F and B','D and A','E and G'],a:0,why:'F and B are the edges of the row: the 4 and the 7, the two notes with the strongest lean.'}
+]},
+{t:'Same five notes, two homes',s:'How one set of notes can sound bright or dark',scenes:[
+{say:'Last time, one held note changed its meaning when the floor moved. Today we keep five notes still, and move the floor under all of them.',view:'clock',on:[0,2,4,7,9],shape:[0,2,4,7,9],play:[[48,0,10,1],[60,0,1],[62,1,1],[64,2,1],[67,3,1],[69,4,4]]},
+{say:'First, home is C. This is C major pentatonic: 1, 2, 3, 5, 6, then 1 again on top. Hear it open upward, bright.',view:'path',on:[0,2,4,7,9],path:[60,62,64,67,69,72],play:[[[48,55],0,11,1],[60,0,1],[62,1,1],[64,2,1],[67,3,1],[69,4,1],[72,5,5]]},
+{say:'Now the same five notes, but the floor is A. Nothing was added and nothing was taken away. Yet the light in the room has changed.',view:'path',key:9,on:[0,2,4,7,9],path:[57,60,62,64,67,69],play:[[[45,52],0,11,1],[57,0,1],[60,1,1],[62,2,1],[64,3,1],[67,4,1],[69,5,5]]},
+{say:'Look: the figure on the clock is identical. Only the numbers moved, because a number is a distance from home. From A they read 1, ♭3, 4, 5, ♭7: A minor pentatonic.',view:'clock',key:9,on:[0,2,4,7,9],shape:[0,2,4,7,9],play:[[45,0,10,1],[69,0,1],[67,1,1],[64,2,1],[62,3,1],[60,4,1],[57,5,4]]},
+{say:'Where does the mood come from? Mostly the 3rd. From C up to E is four small steps, wide and bright. From A up to C is only three, narrower and darker.',view:'clock',on:[0,4,9],pull:[[0,4],[9,0]],play:[[48,0,5,1],[60,0,2],[64,2,3],[45,6,6,1],[57,6,2],[60,8,4]]},
+{say:'Follow C alone. Over a C chord it is 1, complete rest. Over an A minor chord it becomes ♭3, the note that colors everything. Same piano key, new job.',view:'keys',key:9,on:[9,0],play:[[[48,55,64],0,5,1],[60,1,4],[[45,52,57],6,6,1],[60,7,5]]},
+{say:'Listen to this small melody. It never touches C or A. So only the floor can tell you: which home are we in?',view:'clock',on:[],play:[[[45,52,60],0,9,1],[67,1,1],[64,2,1],[62,3,1],[64,4,5]],ask:{o:['C, the brighter home','A, the darker home'],a:1,why:'A. The low note is A, and C sits just three small steps above it in the chord. The melody was neutral. The ground gave it its shade.'}},
+{say:'Arrange the notes by fifths and the five stand shoulder to shoulder: C G D A E. The bright home is the first in line. The dark home is second from the other end.',view:'fifths',on:[0,7,2,9,4],shape:[0,7,2,9,4],play:[[60,0,1],[67,1,1],[62,2,1],[69,3,2],[64,5,3]]},
+{say:'Now build with it. Over a C chord, this sentence wanders, touches 3, and lands on 1. Your landing note tells the listener where home is.',view:'path',on:[0,2,4,7,9],path:[67,69,67,64,62,64,60],play:[[[48,55,64],0,12,1],[67,0,1],[69,1,1],[67,2,1],[64,3,2],[62,5,1],[64,6,1],[60,7,5]]},
+{say:'Keep the first five notes exactly, but put A underneath and let the ending fall through C to A. Same words, and now the story ends in the evening.',view:'path',key:9,on:[0,2,4,7,9],path:[67,69,67,64,62,60,57],play:[[[45,52,60],0,12,1],[67,0,1],[69,1,1],[67,2,1],[64,3,2],[62,5,1],[60,6,1],[57,7,5]]},
+{say:'The floor stays on A. You will hear two phrases, one after the other. Which one sounds finished?',view:'keys',key:9,on:[0,2,4,7,9],play:[[[45,52],0,6,1],[64,0,1],[62,1,1],[60,2,1],[57,3,3],[[45,52],8,6,1],[64,8,1],[62,9,1],[64,10,1],[67,11,3]],ask:{o:['The first one','The second one','Both equally'],a:0,why:'The first. It lands on A, the 1. The second stops on G, the ♭7, which hangs loosely in the air. Use it when you want to keep talking.'}},
+{say:'Home is A. Hear it, then hum ♭3 in the silence: three small steps up, the narrow, darker 3rd. Then the real note comes to meet you.',view:'clock',key:9,on:[9,0],pull:[[9,0]],play:[[[45,52],0,4,1],[57,0,3],[60,10,4]]},
+{say:'Move it to a new place. On the guitar, these dots are G major pentatonic: G A B D E. Which of them is the minor home hiding in the same dots?',view:'neck',key:7,on:[7,9,11,2,4],play:[[43,0,8,1],[55,0,1],[57,1,1],[59,2,1],[62,3,1],[64,4,1],[67,5,3]],ask:{o:['A','E','B'],a:1,why:'E, the 6 of G, three small steps below it. That is always the way across: from the major home, go down three. Your fingers keep the pattern and choose a new place to rest.'}},
+{say:'An analogy, not a proof: one landscape looks different depending on where you stand in it. In the next song you hear, notice where the melody rests. Bright home, or dark?',view:'clock',on:[0,2,4,7,9],shape:[0,2,4,7,9],play:[[[48,55,64],0,5],[[45,52,60],6,7]]}
+],
+ear:{chord:[0,3,7],deg:[0,3,5,7,10]},
+quiz:[
+{q:'Listen. This phrase uses only notes from C D E G A. Which home is underneath?',o:['C, the brighter home','A, the darker home'],a:0,play:[[[48,55,64],0,9,1],[62,1,1],[64,2,1],[67,3,1],[64,4,5]],why:'C. The low note is C, with E four small steps above it in the chord: the wide, bright 3rd.'},
+{q:'The floor is A, and the phrase starts on 1. Which number does it end on?',o:['♭3','1','5'],a:0,play:[[[45,52],0,9,1],[57,0,2],[64,2,1],[62,3,1],[60,4,5]],why:'It ends on C, the ♭3 of A. That note belongs to the A minor chord, so it feels settled, but it is not all the way home.'},
+{q:'F major pentatonic is F G A C D. Which scale has exactly the same notes?',o:['D minor pentatonic','G minor pentatonic','A minor pentatonic'],a:0,why:'Go down three small steps from F: E, E♭, D. From D the same notes read 1, ♭3, 4, 5, ♭7.'},
+{q:'C major and A minor pentatonic share all five notes. Why do they feel different?',o:['Each note sits at a new distance from home','One of the notes is quietly lowered in A minor','The minor one has to be played lower down'],a:0,why:'No note changes. The ear measures everything from the floor, so new distances give the same notes new roles.'},
+{q:'From lesson one: over a D major chord, which note is the tense 4, and where does it lean?',o:['G, leaning down to F♯','A, leaning down to G','E, leaning up to F♯'],a:0,why:'Count D, E, F♯, G. The 4 is a half step above the 3, and the 3 belongs to the chord, so G wants to fall to F♯.'}
 ]},
 /*NEXT-LESSON*/
 ];
