@@ -62,6 +62,7 @@ li button[aria-pressed=true]{padding-inline:12px}
 .drill .big{font-size:20px;line-height:1.35;min-height:2.7em}.drill .opts{display:grid;gap:8px}#ear .opts{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
 #ear .row:last-child button{flex:1 1 40%}
 .setup{display:grid;gap:8px}.setup p,.setup label{font-weight:500}.setup p:last-child{font-weight:400;color:var(--soft)}.setup select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:0 12px;width:100%}
+.aim{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:12px;margin-bottom:8px}.aim span{display:block;font-size:15px;color:var(--soft)}.aim b{display:block;font-size:26px;line-height:1.2;white-space:nowrap}
 .seg{display:flex;gap:6px}.seg button{flex:1;padding:8px 0}.score{display:flex;align-items:center;gap:16px}.score strong{font-size:60px;line-height:1;flex:none}
 .drill button.ok{background:var(--ink);color:var(--bg)}.drill button.no{text-decoration:line-through}
 </style>
@@ -275,12 +276,13 @@ function free(){E.free=true;E.stage='free';E.pts=[];quiet();seq([[E.home-12,0,4,
 function hear(f,rms){if(E.mode!==2||!mic)return;const now=performance.now(),lv=$('clev');
 if(lv)lv.style.width=Math.max(0,Math.min(100,(20*Math.log10(rms+1e-7)+90)*1.4)).toFixed(0)+'%';
 let s=null;if(f){mic.last.push(69+12*Math.log2(f/440));if(mic.last.length>3)mic.last.shift();mic.seen=now;s=[...mic.last].sort((a,b)=>a-b)[mic.last.length>>1]-E.home}else if(now-mic.seen>200)mic.last=[];
-const ro=$('cnote');if(ro){if(s!==null){const r=Math.round(s),c=Math.round((s-r)*100);ro.textContent=`${N[md(E.home+r)]} (${D[md(r)]})  ${c>0?'+':c<0?'−':''}${Math.abs(c)}`}else if(now-mic.seen>500)ro.textContent='listening'}
+const am=$('caim');if(am&&E.ph&&(E.stage==='sing'||E.stage==='hear')){const k=Math.max(0,Math.min(E.ph.length-1,Math.floor((now-E.start)/1000/E.dur))),t=full(E.ph[k]);if(am.textContent!==t)am.textContent=t}
+const ro=$('cnote');if(ro){if(s!==null){const r=Math.round(s),c=Math.round((s-r)*100);ro.textContent=`${N[md(E.home+r)]} ${c>0?'+':c<0?'−':''}${Math.abs(c)}`}else if(now-mic.seen>500)ro.textContent='listening'}
 if(E.stage==='free'){const o=s===null?null:((s+1)%12+12)%12-1;E.pts.push([now,o]);while(E.pts.length&&now-E.pts[0][0]>7000)E.pts.shift();
-if(o!==null&&now-(E.said||0)>350){E.said=now;const g=vDeg().concat(12).sort((a,b)=>Math.abs(a-o)-Math.abs(b-o))[0],c=Math.round((o-g)*100);say(Math.abs(c)<=30?`${D[md(g)]}, right on it.`:Math.abs(c)<=90?`Near ${D[md(g)]}. ${c<0?'Lift':'Ease down'} a little.`:`Between notes. ${D[md(g)]} is the closest.`)}}
+if(o!==null&&now-(E.said||0)>350){E.said=now;const g=vDeg().concat(12).sort((a,b)=>Math.abs(a-o)-Math.abs(b-o))[0],c=Math.round((o-g)*100);say(Math.abs(c)<=30?`${full(g)}, right on it.`:Math.abs(c)<=90?`Near ${full(g)}. ${c<0?'Lift':'Ease down'} a little.`:`Between notes. ${full(g)} is the closest.`)}}
 if(E.stage==='sing'){const u=(now-E.start)/1000/E.dur,k=Math.floor(u);if(u>=0&&k<E.ph.length){let c=null;if(s!==null){E.votes.push(Math.round((s-E.ph[k])/12));E.oct=12*[...E.votes].sort((a,b)=>a-b)[E.votes.length>>1];c=s-E.oct-E.ph[k]}E.pts.push([u,c===null?null:E.ph[k]+c,c,s]);
-if(now-(E.said||0)>300){if(c!==null){E.said=now;const a=Math.abs(c)*100,w=c<0?'Lift':'Ease down';say(a<=40?'On the line.':a<=80?`${w} a hair.`:a<=170?`${w} about a half step.`:`${w} more, toward ${D[md(E.ph[k])]}.`)}else if(now-mic.seen>600){E.said=now;say('Keep the sound flowing.')}}}
-else if(u<0)say(u*E.dur>-.7?'Sing.':'Breathe in. Your first note is sounding.')}
+if(now-(E.said||0)>300){if(c!==null){E.said=now;const a=Math.abs(c)*100,w=c<0?'Lift':'Ease down';say(a<=40?'On the line.':a<=80?`${w} a hair.`:a<=170?`${w} about a half step.`:`${w} more, toward ${letter(E.ph[k])}.`)}else if(now-mic.seen>600){E.said=now;say('Keep the sound flowing.')}}}
+else if(u<0)say(u*E.dur>-.7?'Sing.':`Breathe in. Your first note is ${letter(E.ph[0])}.`)}
 plot()}
 function finish(){E.stage='done';const P=E.pts;P.forEach(q=>{if(q[3]!==null){const k=Math.floor(q[0]);q[1]=q[3]-E.oct;q[2]=q[1]-E.ph[k]}});const mid=a=>a.sort((x,y)=>x-y)[a.length>>1];
 E.res=E.ph.map((d,k)=>{const a=P.filter(q=>q[0]>=k&&q[0]<k+1),v=a.filter(q=>q[2]!==null&&q[0]-k>.3).map(q=>q[2]*100),h=a.find(q=>q[2]!==null&&Math.abs(q[2])<.5);const c=v.length>2?mid(v):null;return {d,c,p:c===null?0:Math.max(0,Math.min(1,1-(Math.abs(c)-25)/75)),t:h?h[0]-k:1}});
@@ -290,8 +292,8 @@ R.forEach(r=>{const s=stats[md(r.d)]=stats[md(r.d)]||[0,0];if(r.c!==null){s[1]++
 if(heard<.6)tip.push(`I heard you for ${Math.round(heard*100)}% of it. Connect the notes on one breath, move closer, or raise the sensitivity.`);
 const bad=got.filter(r=>Math.abs(r.c)>45).sort((a,b)=>Math.abs(b.c)-Math.abs(a.c))[0],bias=got.length?got.reduce((a,r)=>a+Math.max(-100,Math.min(100,r.c)),0)/got.length:0,late=hit.length?hit.reduce((a,r)=>a+r.t,0)/hit.length:0;
 if(got.length>3&&Math.abs(bias)>22)tip.push(`Overall you sit ${bias<0?'low. Think of each note from slightly above':'high. Relax and sing a little softer'}.`);
-if(bad&&Math.abs(Math.abs(bad.c)-1200)<80)tip.push(`${D[md(bad.d)]} was the right note in the wrong octave. Follow the direction of the jump.`);
-else if(bad)tip.push(`${D[md(bad.d)]} was the hardest, ${Math.abs(bad.c)<100?'a little':'about '+(Math.round(Math.abs(bad.c)/50)/2)+' half steps'} ${bad.c<0?'low':'high'}.`);
+if(bad&&Math.abs(Math.abs(bad.c)-1200)<80)tip.push(`${full(bad.d)} was the right note in the wrong octave. Follow the direction of the jump.`);
+else if(bad)tip.push(`${full(bad.d)} was the hardest, ${Math.abs(bad.c)<100?'a little':'about '+(Math.round(Math.abs(bad.c)/50)/2)+' half steps'} ${bad.c<0?'low':'high'}.`);
 if(late>.3)tip.push('You slide into notes late. Hear the next one before you leave the last.');
 if(E.pct>=90)tip.push(V.j!=='hard'?`Ready for ${V.j==='easy'?'medium':'hard'} jumps.`:V.n<8?'Ready for one more note.':'Try it faster, or switch scales.');else if(E.pct<45&&V.j!=='easy')tip.push('Smaller jumps will help you lock in. Come back to these after.');
 if(!tip.length)tip.push('Smooth and connected.');
@@ -307,24 +309,25 @@ const w=el('div','');w.className='setup';const q=el('label','Scale');q.htmlFor='
 const seg=(name,list,cur,set)=>{const t=el('p',name),d=el('div','');d.className='seg';d.setAttribute('role','group');d.setAttribute('aria-label',name);list.forEach(([v,l])=>{const x=el('button',l,()=>{set(v);save()});x.setAttribute('aria-pressed',v===cur);d.append(x)});w.append(t,d)};
 seg('How many beats',[3,4,5,6,7,8].map(n=>[n,n]),V.n,v=>V.n=v);seg('Jumps between notes',[['easy','Easy'],['medium','Medium'],['hard','Hard']],V.j,v=>V.j=v);
 w.append(el('p',{easy:'Small steps to the next note in the scale.',medium:'Skips of 3 to 5 half steps.',hard:'Big leaps of 6 half steps up to a full octave.'}[V.j]));b.append(w)}
+const letter=d=>N[md(E.home+d)],full=d=>`${letter(d)} (${D[md(d)]})`;
 function coach(b,p){p.id='cmsg';p.setAttribute('aria-live','off');
 if(!mic){p.textContent='Sing a whole phrase and watch your voice trace it, with readings the entire time. Your voice stays on this device and is not recorded.';b.append(el('button','Turn on microphone',()=>{E={mode:2,n:0,ok:0};micOn()}));return}
 const tabs=el('div','');tabs.className='row';[['Follow the line',()=>{stop();E.free=false;E.stage='idle';E.pts=[];E.ph=null;earView()},!E.free],['Sing freely',free,E.free]].forEach(([t,f,o])=>{const x=el('button',t,f);x.setAttribute('aria-pressed',!!o);tabs.append(x)});b.insertBefore(tabs,p);
-p.textContent=E.stage==='idle'?'Choose your challenge, then press Start.':E.stage==='done'?E.msg:E.stage==='hear'?'Listen first. Imagine singing along.':E.stage==='free'?'Sing anything. Slide, hold, explore.':'Breathe in. Your first note is sounding.';
+p.textContent=E.stage==='idle'?'Choose your challenge, then press Start.':E.stage==='done'?E.msg:E.stage==='hear'?'Listen first. Imagine singing along.':E.stage==='free'?'Sing anything. Slide, hold, explore.':`Breathe in. Your first note is ${letter(E.ph[0])}.`;
 if(E.stage==='idle')setup(b);
 if(E.stage==='done'){const k=el('div','');k.className='score';k.append(el('strong',E.pct+'%'),el('span',`${E.hit} of ${E.ph.length} notes hit cleanly. ${E.was===undefined?'First score here.':E.pct>E.was?`New best, up from ${E.was}%.`:`Your best here is ${E.was}%.`}`));k.setAttribute('role','status');b.insertBefore(k,p)}
 const g=vDeg(),R=E.free?[...g,12]:E.ph||g,lo=Math.min(...R)-2,hi=Math.max(...R)+2;E.Y=s=>200-(Math.max(lo,Math.min(hi,s))-lo)*190/(hi-lo);
 const w=320/(E.ph||[1]).length,hh=Math.min(20,190/(hi-lo)*.95);let bars='';
-if(E.free)R.forEach(d=>bars+=`<rect x="0" y="${E.Y(d)-4}" width="340" height="8" fill="${col(md(E.home+d))}"/><text x="8" y="${E.Y(d)-8}" font-size="13" font-weight="700" fill="var(--ink)">${D[md(d)]}</text>`);
-else if(E.ph)E.ph.forEach((d,k)=>{const r=E.res&&E.res[k],ok=r&&r.c!==null&&Math.abs(r.c)<=45,x=10+k*w,y=E.Y(d);bars+=`<rect x="${x+1}" y="${y-hh/2}" width="${w-2}" height="${hh}" rx="5" fill="${col(md(E.home+d))}" stroke="var(--ink)" stroke-width="${ok?2.5:0}"/><text x="${x+w/2}" y="${y-hh/2-5}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--ink)">${D[md(d)]}${r&&!ok?(r.c===null?' ?':r.c<0?' ↑':' ↓'):''}</text>${r?`<text x="${x+w/2}" y="205" font-size="13" text-anchor="middle" fill="var(--ink)">${Math.round(r.p*100)}%</text>`:''}`});
-const v=document.createElement('div');v.innerHTML=`<p id="cnote" style="font-size:26px;font-weight:700;white-space:pre;margin-bottom:8px">listening</p><svg viewBox="0 0 340 210" width="100%" role="img" aria-label="Your voice drawn over the target notes" style="display:${E.stage==='idle'?'none':'block'};font-family:inherit"><rect width="340" height="210" rx="10" fill="var(--bg)"/>${bars}<g id="ctrace"></g></svg><div style="height:8px;border-radius:4px;background:var(--line);margin:12px 0;overflow:hidden"><div id="clev" style="height:100%;width:0;background:var(--ink)"></div></div><label for="csens" style="font-size:15px">Microphone sensitivity</label><input id="csens" type="range" min="1" max="10" step="1" value="${sens}" style="width:100%;height:36px;accent-color:var(--ink)">`;b.append(v);
+if(E.free)R.forEach((d,i)=>bars+=`<rect x="0" y="${E.Y(d)-4}" width="340" height="8" fill="${col(md(E.home+d))}"/><text x="${8+i%3*84}" y="${E.Y(d)-7}" font-size="13" font-weight="700" fill="var(--ink)">${full(d)}</text>`);
+else if(E.ph)E.ph.forEach((d,k)=>{const r=E.res&&E.res[k],ok=r&&r.c!==null&&Math.abs(r.c)<=45,x=10+k*w,y=E.Y(d);bars+=`<rect x="${x+1}" y="${y-hh/2}" width="${w-2}" height="${hh}" rx="5" fill="${col(md(E.home+d))}" stroke="var(--ink)" stroke-width="${ok?2.5:0}"/><text x="${x+w/2}" y="${y+hh/2+13}" font-size="13" text-anchor="middle" fill="var(--ink)">${D[md(d)]}</text><text x="${x+w/2}" y="${y-hh/2-5}" font-size="17" font-weight="700" text-anchor="middle" fill="var(--ink)">${letter(d)}${r&&!ok?(r.c===null?' ?':r.c<0?' ↑':' ↓'):''}</text>${r?`<text x="${x+w/2}" y="226" font-size="13" text-anchor="middle" fill="var(--ink)">${Math.round(r.p*100)}%</text>`:''}`});
+const v=document.createElement('div');v.innerHTML=`<div class="aim">${E.free||E.stage==='idle'||E.stage==='done'?'':`<div><span>Aim for</span><b id="caim">${E.ph?full(E.ph[0]):''}</b></div>`}<div><span>You</span><b id="cnote">listening</b></div></div><svg viewBox="0 0 340 232" width="100%" role="img" aria-label="Your voice drawn over the target notes" style="display:${E.stage==='idle'?'none':'block'};font-family:inherit"><rect width="340" height="232" rx="10" fill="var(--bg)"/>${bars}<g id="ctrace"></g></svg><div style="height:8px;border-radius:4px;background:var(--line);margin:12px 0;overflow:hidden"><div id="clev" style="height:100%;width:0;background:var(--ink)"></div></div><label for="csens" style="font-size:15px">Microphone sensitivity</label><input id="csens" type="range" min="1" max="10" step="1" value="${sens}" style="width:100%;height:36px;accent-color:var(--ink)">`;b.append(v);
 $('csens').oninput=e=>{sens=+e.target.value;try{localStorage.setItem('sm-sens',sens)}catch(x){}};
 const r=el('div','');r.className='row';
 if(E.free)r.append(el('button','Hear home',free));
 else{if(E.stage==='idle'){const x=el('button','Start',()=>phrase(true));x.className='ok';r.append(x)}else r.append(el('button','Change challenge',()=>{stop();E.stage='idle';E.res=null;E.ph=null;E.pts=[];earView()}));
 if(E.stage==='done')r.append(el('button','Sing it again',sing),el('button','New phrase',()=>phrase(true)));
 const a=el('button',E.slow?'Speed: slow':'Speed: faster',()=>{E.slow=!E.slow;a.textContent=E.slow?'Speed: slow':'Speed: faster'}),c=el('button','Guide tone (headphones)',()=>{E.guide=!E.guide;c.setAttribute('aria-pressed',E.guide)});c.setAttribute('aria-pressed',!!E.guide);if(E.stage!=='idle')r.append(el('button','Hear it again',()=>phrase(false)));r.append(a,c)}
-r.append(el('button','Mic off',()=>{micOff();stop();E={mode:2,n:0,ok:0};earView()}));b.append(r);plot()}
+b.append(r);plot()}
 function drills(){micOff();E={mode:0,n:0,ok:0};earView();quizNew((LESSONS[L].quiz||[]).map((_,i)=>i))}
 show();drills();
 /* PLAY. Everything happens on note pads placed on the 12-note clock. Pads are scale degrees (semitones above home); P.key moves home, so the shape turns.
