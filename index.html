@@ -61,6 +61,8 @@ li button[aria-pressed=true]{padding-inline:12px}
 .drill{background:var(--panel);border-radius:14px;padding:16px;display:grid;gap:12px}.drill button{background:var(--bg)}.drill button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .drill .big{font-size:20px;line-height:1.35;min-height:2.7em}.drill .opts{display:grid;gap:8px}#ear .opts{grid-template-columns:repeat(auto-fit,minmax(88px,1fr))}
 #ear .row:last-child button{flex:1 1 40%}
+.setup{display:grid;gap:8px}.setup p,.setup label{font-weight:500}.setup p:last-child{font-weight:400;color:var(--soft)}.setup select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;min-height:48px;padding:0 12px;width:100%}
+.seg{display:flex;gap:6px}.seg button{flex:1;padding:8px 0}.score{display:flex;align-items:center;gap:16px}.score strong{font-size:60px;line-height:1;flex:none}
 .drill button.ok{background:var(--ink);color:var(--bg)}.drill button.no{text-decoration:line-through}
 </style>
 <h2>Your path</h2><ol id="list"></ol>
@@ -253,58 +255,75 @@ try{sessionStorage.removeItem('sm-mic')}catch(e){}
 if(E.mode!==2||mic){micWant=false;st.getTracks().forEach(t=>t.stop());return}
 mic={st,last:[],seen:0};micWant=false;audio();micWire();mic.buf=new Float32Array(4096);
 E.home=53+Math.floor(Math.random()*8);E.slow=true;E.stage='idle';E.pts=[];
-mic.t=setInterval(()=>{mic.an.getFloatTimeDomainData(mic.buf);hear(...pitch(mic.buf,ctx.sampleRate))},40);earView();phrase(true)}
+mic.t=setInterval(()=>{mic.an.getFloatTimeDomainData(mic.buf);hear(...pitch(mic.buf,ctx.sampleRate))},40);earView()}
 const say=t=>{const e=$('cmsg');if(e&&e.textContent!==t)e.textContent=t};
-const near=(c,s)=>((c-s+6)%12+12)%12-6;
-function phrase(fresh){const g=LESSONS[L].ear.deg,n=g.length;
-if(fresh||!E.ph){let i=0;const a=[0];while(a.length<7){const r=Math.random(),h=(Math.random()<.5?-1:1)*(r>.8?2:1);let j=i+h;if(j<0||j>=n)j=i-h;i=Math.max(0,Math.min(n-1,j));a.push(i)}if(a[6]===0)a[6]=1;a.push(0);E.ph=a.map(k=>g[k])}
+/* SINGING CHALLENGE. V holds the settings: scale, n notes (3 to 8, one beat each), jump size. JUMP gives the allowed distance between neighbors in half steps; easy means next-door scale notes. */
+const SCALES={'Major pentatonic':[0,2,4,7,9],'Minor pentatonic':[0,3,5,7,10],'Major scale':[0,2,4,5,7,9,11],'Minor scale':[0,2,3,5,7,8,10],'Blues scale':[0,3,5,6,7,10]},JUMP={easy:[1,3],medium:[3,5],hard:[6,12]};
+let V={sc:'Major pentatonic',n:5,j:'easy'},best={};try{const v=JSON.parse(localStorage.getItem('sm-sing'));if(v&&SCALES[v.sc]&&JUMP[v.j]&&v.n>2&&v.n<9)V=v;best=JSON.parse(localStorage.getItem('sm-best'))||{}}catch(e){}
+const vKey=()=>[V.sc,V.n,V.j].join('|'),vDeg=()=>SCALES[V.sc],vThird=()=>vDeg().includes(4)?4:3,vChord=()=>[0,vThird(),7].map(i=>E.home+i);
+function makePhrase(){const g=[...vDeg(),12],[a,z]=JUMP[V.j],home=Math.random()<.6,old=(E.ph||[]).join();let spare=null;
+for(let t=0;t<600;t++){const p=[0];while(p.length<V.n){const l=p[p.length-1],i=g.indexOf(l),o=V.j==='easy'?[g[i-1],g[i+1]].filter(d=>d!==undefined):g.filter(d=>Math.abs(d-l)>=a&&Math.abs(d-l)<=z);if(!o.length)break;p.push(o[Math.floor(Math.random()*o.length)])}
+if(p.length<V.n||p.join()===old||(V.n>4&&new Set(p).size<3))continue;const e=p[p.length-1];if(e===0||e===12||(!home&&(e===7||e===vThird())))return p;if(!spare||e===7||e===vThird())spare=p}
+return spare||E.ph||[0,vThird(),0]}
+function phrase(fresh){if(fresh||!E.ph)E.ph=makePhrase();
 E.free=false;E.stage='hear';E.pts=[];E.res=null;E.dur=.5;quiet();
-seq([[E.home-12,0,3,1],[chord(),0,3,1],...E.ph.map((d,k)=>[E.home+d,3+k,1])]);E.start=performance.now()+1540;later(sing,1.5+E.ph.length*.5+.3);earView()}
-function sing(){E.stage='sing';E.free=false;E.pts=[];E.res=null;E.dur=E.slow?1.5:.9;E.quietAt=0;quiet();const lead=1.8;
+seq([[E.home-12,0,3,1],[vChord(),0,3,1],...E.ph.map((d,k)=>[E.home+d,3+k,1])]);E.start=performance.now()+1540;later(sing,1.5+E.ph.length*.5+.3);earView()}
+function sing(){E.stage='sing';E.free=false;E.pts=[];E.votes=[];E.oct=0;E.res=null;E.dur=E.slow?1.5:.9;E.quietAt=0;quiet();const lead=1.8;
 seq([[E.home-12,0,3,1],[E.home+E.ph[0],0,2]]);if(E.guide)E.ph.forEach((d,k)=>tone(E.home+d,lead+k*E.dur,E.dur+.1,.12));
 E.start=performance.now()+lead*1000;later(finish,lead+E.ph.length*E.dur+.15);earView()}
-function free(){E.free=true;E.stage='free';E.pts=[];quiet();seq([[E.home-12,0,4,1],[chord(),0,4,1]]);earView()}
+function free(){E.free=true;E.stage='free';E.pts=[];quiet();seq([[E.home-12,0,4,1],[vChord(),0,4,1]]);earView()}
 function hear(f,rms){if(E.mode!==2||!mic)return;const now=performance.now(),lv=$('clev');
 if(lv)lv.style.width=Math.max(0,Math.min(100,(20*Math.log10(rms+1e-7)+90)*1.4)).toFixed(0)+'%';
 let s=null;if(f){mic.last.push(69+12*Math.log2(f/440));if(mic.last.length>3)mic.last.shift();mic.seen=now;s=[...mic.last].sort((a,b)=>a-b)[mic.last.length>>1]-E.home}else if(now-mic.seen>200)mic.last=[];
 const ro=$('cnote');if(ro){if(s!==null){const r=Math.round(s),c=Math.round((s-r)*100);ro.textContent=`${N[md(E.home+r)]} (${D[md(r)]})  ${c>0?'+':c<0?'−':''}${Math.abs(c)}`}else if(now-mic.seen>500)ro.textContent='listening'}
 if(E.stage==='free'){const o=s===null?null:((s+1)%12+12)%12-1;E.pts.push([now,o]);while(E.pts.length&&now-E.pts[0][0]>7000)E.pts.shift();
-if(o!==null&&now-(E.said||0)>350){E.said=now;const g=LESSONS[L].ear.deg.concat(12).sort((a,b)=>Math.abs(a-o)-Math.abs(b-o))[0],c=Math.round((o-g)*100);say(Math.abs(c)<=30?`${D[md(g)]}, right on it.`:Math.abs(c)<=90?`Near ${D[md(g)]}. ${c<0?'Lift':'Ease down'} a little.`:`Between notes. ${D[md(g)]} is the closest.`)}}
-if(E.stage==='sing'){const u=(now-E.start)/1000/E.dur,k=Math.floor(u);if(u>=0&&k<E.ph.length){const c=s===null?null:near(s,E.ph[k]);E.pts.push([u,c===null?null:E.ph[k]+c,c]);
-if(now-(E.said||0)>300){if(c!==null){E.said=now;const a=Math.abs(c)*100,w=c<0?'Lift':'Ease down';say(a<=40?'On the line.':a<=80?`${w} a hair.`:a<=170?`${w} about a half step.`:`${w} more, toward ${D[E.ph[k]]}.`)}else if(now-mic.seen>600){E.said=now;say('Keep the sound flowing.')}}}
+if(o!==null&&now-(E.said||0)>350){E.said=now;const g=vDeg().concat(12).sort((a,b)=>Math.abs(a-o)-Math.abs(b-o))[0],c=Math.round((o-g)*100);say(Math.abs(c)<=30?`${D[md(g)]}, right on it.`:Math.abs(c)<=90?`Near ${D[md(g)]}. ${c<0?'Lift':'Ease down'} a little.`:`Between notes. ${D[md(g)]} is the closest.`)}}
+if(E.stage==='sing'){const u=(now-E.start)/1000/E.dur,k=Math.floor(u);if(u>=0&&k<E.ph.length){let c=null;if(s!==null){E.votes.push(Math.round((s-E.ph[k])/12));E.oct=12*[...E.votes].sort((a,b)=>a-b)[E.votes.length>>1];c=s-E.oct-E.ph[k]}E.pts.push([u,c===null?null:E.ph[k]+c,c,s]);
+if(now-(E.said||0)>300){if(c!==null){E.said=now;const a=Math.abs(c)*100,w=c<0?'Lift':'Ease down';say(a<=40?'On the line.':a<=80?`${w} a hair.`:a<=170?`${w} about a half step.`:`${w} more, toward ${D[md(E.ph[k])]}.`)}else if(now-mic.seen>600){E.said=now;say('Keep the sound flowing.')}}}
 else if(u<0)say(u*E.dur>-.7?'Sing.':'Breathe in. Your first note is sounding.')}
 plot()}
-function finish(){E.stage='done';const P=E.pts,mid=a=>a.sort((x,y)=>x-y)[a.length>>1];
-E.res=E.ph.map((d,k)=>{const a=P.filter(q=>q[0]>=k&&q[0]<k+1),v=a.filter(q=>q[2]!==null&&q[0]-k>.25).map(q=>q[2]*100),h=a.find(q=>q[2]!==null&&Math.abs(q[2])<.5);return {d,c:v.length>2?mid(v):null,t:h?h[0]-k:1}});
+function finish(){E.stage='done';const P=E.pts;P.forEach(q=>{if(q[3]!==null){const k=Math.floor(q[0]);q[1]=q[3]-E.oct;q[2]=q[1]-E.ph[k]}});const mid=a=>a.sort((x,y)=>x-y)[a.length>>1];
+E.res=E.ph.map((d,k)=>{const a=P.filter(q=>q[0]>=k&&q[0]<k+1),v=a.filter(q=>q[2]!==null&&q[0]-k>.3).map(q=>q[2]*100),h=a.find(q=>q[2]!==null&&Math.abs(q[2])<.5);const c=v.length>2?mid(v):null;return {d,c,p:c===null?0:Math.max(0,Math.min(1,1-(Math.abs(c)-25)/75)),t:h?h[0]-k:1}});
+E.pct=Math.round(E.res.reduce((a,r)=>a+r.p,0)/E.res.length*100);E.was=best[vKey()];if(E.was===undefined||E.pct>E.was){best[vKey()]=E.pct;try{localStorage.setItem('sm-best',JSON.stringify(best))}catch(e){}}
 const R=E.res,heard=P.filter(q=>q[2]!==null).length/Math.max(1,P.length),got=R.filter(r=>r.c!==null),hit=got.filter(r=>Math.abs(r.c)<=45),tip=[];
-R.forEach(r=>{const s=stats[r.d]=stats[r.d]||[0,0];if(r.c!==null){s[1]++;if(Math.abs(r.c)<=45)s[0]++}});try{localStorage.setItem('sm-ear',JSON.stringify(stats))}catch(e){}
+R.forEach(r=>{const s=stats[md(r.d)]=stats[md(r.d)]||[0,0];if(r.c!==null){s[1]++;if(Math.abs(r.c)<=45)s[0]++}});try{localStorage.setItem('sm-ear',JSON.stringify(stats))}catch(e){}
 if(heard<.6)tip.push(`I heard you for ${Math.round(heard*100)}% of it. Connect the notes on one breath, move closer, or raise the sensitivity.`);
 const bad=got.filter(r=>Math.abs(r.c)>45).sort((a,b)=>Math.abs(b.c)-Math.abs(a.c))[0],bias=got.length?got.reduce((a,r)=>a+Math.max(-100,Math.min(100,r.c)),0)/got.length:0,late=hit.length?hit.reduce((a,r)=>a+r.t,0)/hit.length:0;
 if(got.length>3&&Math.abs(bias)>22)tip.push(`Overall you sit ${bias<0?'low. Think of each note from slightly above':'high. Relax and sing a little softer'}.`);
-if(bad)tip.push(`${D[bad.d]} was the hardest, ${Math.abs(bad.c)<100?'a little':'about '+(Math.round(Math.abs(bad.c)/50)/2)+' half steps'} ${bad.c<0?'low':'high'}.`);
+if(bad&&Math.abs(Math.abs(bad.c)-1200)<80)tip.push(`${D[md(bad.d)]} was the right note in the wrong octave. Follow the direction of the jump.`);
+else if(bad)tip.push(`${D[md(bad.d)]} was the hardest, ${Math.abs(bad.c)<100?'a little':'about '+(Math.round(Math.abs(bad.c)/50)/2)+' half steps'} ${bad.c<0?'low':'high'}.`);
 if(late>.3)tip.push('You slide into notes late. Hear the next one before you leave the last.');
-if(!tip.length)tip.push('Smooth and connected. Try it faster.');
-E.msg=`${hit.length} of ${R.length} notes on the line. `+tip.slice(0,2).join(' ');quiet();earView()}
+if(E.pct>=90)tip.push(V.j!=='hard'?`Ready for ${V.j==='easy'?'medium':'hard'} jumps.`:V.n<8?'Ready for one more note.':'Try it faster, or switch scales.');else if(E.pct<45&&V.j!=='easy')tip.push('Smaller jumps will help you lock in. Come back to these after.');
+if(!tip.length)tip.push('Smooth and connected.');
+E.hit=hit.length;E.msg=tip.slice(0,2).join(' ');quiet();earView()}
 function plot(){const g=$('ctrace');if(!g)return;const Y=E.Y,X=E.stage==='free'?t=>330-(performance.now()-t)*.046:u=>10+u*320/E.ph.length,gap=E.stage==='free'?220:.22/(E.dur||1);
 let d='',pr=null;E.pts.forEach(q=>{if(q[1]===null)return;const y=Y(q[1]);d+=(pr&&q[0]-pr[0]<gap&&Math.abs(q[1]-pr[1])<7?'L':'M')+X(q[0]).toFixed(1)+' '+y.toFixed(1);pr=q});
 let h=`<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`;
 if(pr&&E.stage!=='done')h+=`<circle cx="${X(pr[0])}" cy="${Y(pr[1])}" r="7" fill="var(--ink)"/>`;
 if(E.stage==='sing'||E.stage==='hear'){const u=(performance.now()-E.start)/1000/E.dur;if(u>=0&&u<=E.ph.length)h+=`<path d="M${X(u)} 6V204" stroke="var(--ink)" stroke-width="2" stroke-dasharray="4 4"/>`}
 g.innerHTML=h}
+function setup(b){const save=()=>{try{localStorage.setItem('sm-sing',JSON.stringify(V))}catch(e){}E.ph=null;E.res=null;E.stage='idle';E.pts=[];stop();earView()};
+const w=el('div','');w.className='setup';const q=el('label','Scale');q.htmlFor='vsc';const sel=document.createElement('select');sel.id='vsc';Object.keys(SCALES).forEach(k=>{const o=el('option',k);o.value=k;o.selected=k===V.sc;sel.append(o)});sel.onchange=()=>{V.sc=sel.value;save()};w.append(q,sel);
+const seg=(name,list,cur,set)=>{const t=el('p',name),d=el('div','');d.className='seg';d.setAttribute('role','group');d.setAttribute('aria-label',name);list.forEach(([v,l])=>{const x=el('button',l,()=>{set(v);save()});x.setAttribute('aria-pressed',v===cur);d.append(x)});w.append(t,d)};
+seg('How many beats',[3,4,5,6,7,8].map(n=>[n,n]),V.n,v=>V.n=v);seg('Jumps between notes',[['easy','Easy'],['medium','Medium'],['hard','Hard']],V.j,v=>V.j=v);
+w.append(el('p',{easy:'Small steps to the next note in the scale.',medium:'Skips of 3 to 5 half steps.',hard:'Big leaps of 6 half steps up to a full octave.'}[V.j]));b.append(w)}
 function coach(b,p){p.id='cmsg';p.setAttribute('aria-live','off');
 if(!mic){p.textContent='Sing a whole phrase and watch your voice trace it, with readings the entire time. Your voice stays on this device and is not recorded.';b.append(el('button','Turn on microphone',()=>{E={mode:2,n:0,ok:0};micOn()}));return}
-const tabs=el('div','');tabs.className='row';[['Follow the line',()=>phrase(false),!E.free],['Sing freely',free,E.free]].forEach(([t,f,o])=>{const x=el('button',t,f);x.setAttribute('aria-pressed',!!o);tabs.append(x)});b.insertBefore(tabs,p);
-p.textContent=E.stage==='done'?E.msg:E.stage==='hear'?'Listen first. Imagine singing along.':E.stage==='free'?'Sing anything. Slide, hold, explore.':'Breathe in. Your first note is sounding.';
-const g=LESSONS[L].ear.deg,R=E.free?[...g,12]:E.ph||g,lo=Math.min(...R)-2,hi=Math.max(...R)+2;E.Y=s=>200-(Math.max(lo,Math.min(hi,s))-lo)*190/(hi-lo);
+const tabs=el('div','');tabs.className='row';[['Follow the line',()=>{stop();E.free=false;E.stage='idle';E.pts=[];E.ph=null;earView()},!E.free],['Sing freely',free,E.free]].forEach(([t,f,o])=>{const x=el('button',t,f);x.setAttribute('aria-pressed',!!o);tabs.append(x)});b.insertBefore(tabs,p);
+p.textContent=E.stage==='idle'?'Choose your challenge, then press Start.':E.stage==='done'?E.msg:E.stage==='hear'?'Listen first. Imagine singing along.':E.stage==='free'?'Sing anything. Slide, hold, explore.':'Breathe in. Your first note is sounding.';
+if(E.stage==='idle')setup(b);
+if(E.stage==='done'){const k=el('div','');k.className='score';k.append(el('strong',E.pct+'%'),el('span',`${E.hit} of ${E.ph.length} notes hit cleanly. ${E.was===undefined?'First score here.':E.pct>E.was?`New best, up from ${E.was}%.`:`Your best here is ${E.was}%.`}`));k.setAttribute('role','status');b.insertBefore(k,p)}
+const g=vDeg(),R=E.free?[...g,12]:E.ph||g,lo=Math.min(...R)-2,hi=Math.max(...R)+2;E.Y=s=>200-(Math.max(lo,Math.min(hi,s))-lo)*190/(hi-lo);
 const w=320/(E.ph||[1]).length,hh=Math.min(20,190/(hi-lo)*.95);let bars='';
 if(E.free)R.forEach(d=>bars+=`<rect x="0" y="${E.Y(d)-4}" width="340" height="8" fill="${col(md(E.home+d))}"/><text x="8" y="${E.Y(d)-8}" font-size="13" font-weight="700" fill="var(--ink)">${D[md(d)]}</text>`);
-else if(E.ph)E.ph.forEach((d,k)=>{const r=E.res&&E.res[k],ok=r&&r.c!==null&&Math.abs(r.c)<=45,x=10+k*w,y=E.Y(d);bars+=`<rect x="${x+1}" y="${y-hh/2}" width="${w-2}" height="${hh}" rx="5" fill="${col(md(E.home+d))}" stroke="var(--ink)" stroke-width="${ok?2.5:0}"/><text x="${x+w/2}" y="${y-hh/2-5}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--ink)">${D[d]}${r&&!ok?(r.c===null?' ?':r.c<0?' ↑':' ↓'):''}</text>`});
-const v=document.createElement('div');v.innerHTML=`<p id="cnote" style="font-size:26px;font-weight:700;white-space:pre;margin-bottom:8px">listening</p><svg viewBox="0 0 340 210" width="100%" role="img" aria-label="Your voice drawn over the target notes" style="display:block;font-family:inherit"><rect width="340" height="210" rx="10" fill="var(--bg)"/>${bars}<g id="ctrace"></g></svg><div style="height:8px;border-radius:4px;background:var(--line);margin:12px 0;overflow:hidden"><div id="clev" style="height:100%;width:0;background:var(--ink)"></div></div><label for="csens" style="font-size:15px">Microphone sensitivity</label><input id="csens" type="range" min="1" max="10" step="1" value="${sens}" style="width:100%;height:36px;accent-color:var(--ink)">`;b.append(v);
+else if(E.ph)E.ph.forEach((d,k)=>{const r=E.res&&E.res[k],ok=r&&r.c!==null&&Math.abs(r.c)<=45,x=10+k*w,y=E.Y(d);bars+=`<rect x="${x+1}" y="${y-hh/2}" width="${w-2}" height="${hh}" rx="5" fill="${col(md(E.home+d))}" stroke="var(--ink)" stroke-width="${ok?2.5:0}"/><text x="${x+w/2}" y="${y-hh/2-5}" font-size="13" font-weight="700" text-anchor="middle" fill="var(--ink)">${D[md(d)]}${r&&!ok?(r.c===null?' ?':r.c<0?' ↑':' ↓'):''}</text>${r?`<text x="${x+w/2}" y="205" font-size="13" text-anchor="middle" fill="var(--ink)">${Math.round(r.p*100)}%</text>`:''}`});
+const v=document.createElement('div');v.innerHTML=`<p id="cnote" style="font-size:26px;font-weight:700;white-space:pre;margin-bottom:8px">listening</p><svg viewBox="0 0 340 210" width="100%" role="img" aria-label="Your voice drawn over the target notes" style="display:${E.stage==='idle'?'none':'block'};font-family:inherit"><rect width="340" height="210" rx="10" fill="var(--bg)"/>${bars}<g id="ctrace"></g></svg><div style="height:8px;border-radius:4px;background:var(--line);margin:12px 0;overflow:hidden"><div id="clev" style="height:100%;width:0;background:var(--ink)"></div></div><label for="csens" style="font-size:15px">Microphone sensitivity</label><input id="csens" type="range" min="1" max="10" step="1" value="${sens}" style="width:100%;height:36px;accent-color:var(--ink)">`;b.append(v);
 $('csens').oninput=e=>{sens=+e.target.value;try{localStorage.setItem('sm-sens',sens)}catch(x){}};
 const r=el('div','');r.className='row';
 if(E.free)r.append(el('button','Hear home',free));
-else{if(E.stage==='done')r.append(el('button','Sing it again',sing),el('button','New phrase',()=>phrase(true)));
-const a=el('button',E.slow?'Speed: slow':'Speed: faster',()=>{E.slow=!E.slow;a.textContent=E.slow?'Speed: slow':'Speed: faster'}),c=el('button','Guide tone (headphones)',()=>{E.guide=!E.guide;c.setAttribute('aria-pressed',E.guide)});c.setAttribute('aria-pressed',!!E.guide);r.append(el('button','Hear it again',()=>phrase(false)),a,c)}
+else{if(E.stage==='idle'){const x=el('button','Start',()=>phrase(true));x.className='ok';r.append(x)}else r.append(el('button','Change challenge',()=>{stop();E.stage='idle';E.res=null;E.ph=null;E.pts=[];earView()}));
+if(E.stage==='done')r.append(el('button','Sing it again',sing),el('button','New phrase',()=>phrase(true)));
+const a=el('button',E.slow?'Speed: slow':'Speed: faster',()=>{E.slow=!E.slow;a.textContent=E.slow?'Speed: slow':'Speed: faster'}),c=el('button','Guide tone (headphones)',()=>{E.guide=!E.guide;c.setAttribute('aria-pressed',E.guide)});c.setAttribute('aria-pressed',!!E.guide);if(E.stage!=='idle')r.append(el('button','Hear it again',()=>phrase(false)));r.append(a,c)}
 r.append(el('button','Mic off',()=>{micOff();stop();E={mode:2,n:0,ok:0};earView()}));b.append(r);plot()}
 function drills(){micOff();E={mode:0,n:0,ok:0};earView();quizNew((LESSONS[L].quiz||[]).map((_,i)=>i))}
 show();drills();
